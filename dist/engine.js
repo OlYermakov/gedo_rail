@@ -3,7 +3,7 @@
  * grade correction. Only GedoCE_2.0 with Left/Left/Left has reference coverage.
  * No network or storage access. All distances are metres unless labelled mm.
  */
-import {translate} from './i18n.js';
+import {translate} from './i18n.js?v=dd9718be5f';
 export const ENGINE_VERSION = 'RECONSTRUCTED 1.0 · browser 1.0';
 export const POINT_CODE = '50';
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;

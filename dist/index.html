@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#eeeeec"><meta name="description" data-i18n-attr="content:meta.description" content="Konverter von GEDO XML nach Leica GSI-16. Schienenkoordinaten und Kontrolle gegen GEDO Office direkt im Browser.">
 <title>GEDO Rail — XML → GSI-16</title>
-<link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./drafting.css">
+<link rel="icon" href="./favicon.svg?v=dd9718be5f" type="image/svg+xml"><link rel="stylesheet" href="./style.css?v=dd9718be5f"><link rel="stylesheet" href="./drafting.css?v=dd9718be5f">
 </head>
 <body>
 <aside class="sidebar">
@@ -17,7 +17,7 @@
 <div class="main-shell">
 <header class="topbar"><span><span data-i18n="top.tools">Werkzeuge für die Gleisauswertung</span> <span class="separator">/</span> <strong data-i18n="nav.converter">Konverter</strong></span><div class="topbar-right"><div class="lang-switch" role="group" data-i18n-attr="aria-label:lang.label" aria-label="Sprache der Oberfläche"><button type="button" data-lang="uk" lang="uk" aria-pressed="false">УКР</button><button type="button" data-lang="en" lang="en" aria-pressed="false">EN</button><button type="button" data-lang="de" lang="de" aria-pressed="true">DE</button></div><span class="local-badge"><span class="dot"></span> <span data-i18n="top.local">Lokale Verarbeitung</span></span></div></header>
 <main>
-<div class="page-heading"><div class="heading-copy"><div class="eyebrow" data-i18n="hero.eyebrow">EISENBAHNVERMESSUNG</div><h1 data-i18n="hero.title">Von Messungen zu Koordinaten</h1><p data-i18n="hero.text">Wandeln Sie ein GEDO-Projekt in Schienenpunkte im Format Leica GSI-16 um.</p></div><button class="button secondary" id="demo-button" data-i18n="hero.demo">Beispiel öffnen</button><div class="instrument-art" aria-hidden="true"><img src="./instrument.svg" alt="" width="460" height="280"></div></div>
+<div class="page-heading"><div class="heading-copy"><div class="eyebrow" data-i18n="hero.eyebrow">EISENBAHNVERMESSUNG</div><h1 data-i18n="hero.title">Von Messungen zu Koordinaten</h1><p data-i18n="hero.text">Wandeln Sie ein GEDO-Projekt in Schienenpunkte im Format Leica GSI-16 um.</p></div><button class="button secondary" id="demo-button" data-i18n="hero.demo">Beispiel öffnen</button><div class="instrument-art" aria-hidden="true"><img src="./instrument.svg?v=dd9718be5f" alt="" width="460" height="280"></div></div>
 <div id="notice" class="notice" hidden role="status"></div>
 <div class="setup-grid">
 <section class="card input-card" aria-labelledby="source-heading"><div class="card-heading"><div><span class="step-tag">01</span><h2 id="source-heading" data-i18n="src.heading">Quelldaten</h2></div><span class="file-type">GEDO XML</span></div>
@@ -40,5 +40,5 @@
 <footer><span>GEDO RAIL <span class="footer-separator">/</span> XML → GSI-16</span><span data-i18n="footer.right">Koordinaten ohne Transformation</span></footer>
 </main></div>
 <dialog id="help-dialog"><div class="dialog-heading"><h2 data-i18n="help.heading">Über den Konverter</h2><button class="icon-button" id="close-help" data-i18n-attr="aria-label:help.close" aria-label="Schließen">×</button></div><div class="help-body" data-i18n-html="help.bodyHtml"><p>Die Anwendung berechnet aus einem GEDO-Rec-Projekt die Koordinaten der Innenkanten beider Schienen und der Gleismitte. Für eine normale Konvertierung wird keine Referenz-CSV benötigt.</p><ol><li>Quell-XML laden.</li><li>Erkannte Einstellungen und Geometrie prüfen.</li><li>Bei Bedarf eine CSV aus GEDO Office hinzufügen.</li><li>Punkte auswählen und GSI-16 herunterladen.</li></ol><p>Einstellungen des Referenzexports: <b>D = gemessene Spurweite / 2</b>, Lage- und Höhenbezug — <b>Schieneninnenkante</b>.</p><p>Die Höhen stammen aus dem ursprünglichen System des Projekts. Die Achse ist die Mitte der Schienenkoordinaten und -höhen. Das Beispiel enthält nur künstliche Daten.</p><p>Unterstützt werden GedoCE 2.0, Meter und Gon sowie die Konfiguration Left / Left / Left. Ein Segment muss mindestens fünf Punkte enthalten. Eine Aufnahmelücke ist ein Schritt von mehr als 3 m; nicht unterstützte Daten brechen die Berechnung ab.</p><p class="muted">Die Berechnung erfolgt im Arbeitsspeicher des Browsers. Nach dem Neuladen müssen die Dateien erneut gewählt werden. Alle Punkte in GSI und CSV haben den Code 50. Der Import in CAPLAN muss separat geprüft werden.</p></div></dialog>
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=dd9718be5f"></script>
 </body></html>

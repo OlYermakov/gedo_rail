@@ -1,5 +1,5 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=dd9718be5f';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=dd9718be5f';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
