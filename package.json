@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/engine.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/i18n.test.mjs",
     "test:reference": "node --test tests/reference.test.mjs"
   },
   "devDependencies": {

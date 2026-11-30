@@ -265,3 +265,10 @@ th,.side-pill.C,.qc-stat span,.count-badge{color:#5c676b}
 
 .point-code{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 16px;font-size:.875rem;color:#c4c8c6}
 .point-code strong{font-family:var(--mono);font-size:.9375rem;font-weight:500;padding:3px 10px;border:1px solid #9b844f;background:#514634;color:#f1d28c;border-radius:2px}
+.topbar-right{display:flex;align-items:center;gap:12px}
+.lang-switch{display:inline-flex;border:1px solid #c7c8c8;border-radius:2px;background:#f0f0e6;font-family:var(--mono)}
+.lang-switch button{border:0;background:none;padding:5px 9px;font-size:.75rem;line-height:1.5;letter-spacing:.3px;color:#5f6060}
+.lang-switch button+button{border-left:1px solid #c7c8c8}
+.lang-switch button:hover{background:#e6e6da}
+.lang-switch button[aria-pressed="true"]{background:#303b3d;color:#f8f9f7}
+@media(max-width:720px){.topbar-right{width:100%;justify-content:space-between}.lang-switch button{padding:6px 11px}}

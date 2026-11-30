@@ -3,42 +3,51 @@
  * grade correction. Only GedoCE_2.0 with Left/Left/Left has reference coverage.
  * No network or storage access. All distances are metres unless labelled mm.
  */
+import {translate} from './i18n.js';
 export const ENGINE_VERSION = 'RECONSTRUCTED 1.0 · browser 1.0';
 export const POINT_CODE = '50';
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const MAX_POINTS = 20000;
-const fail = message => { throw new Error(message); };
+/** Errors carry a stable `code` and `params`; the UI translates them.
+ * `message` is English so Node.js callers and tests get readable text. */
+export class EngineError extends Error {
+  constructor(code, params = {}) {
+    super(translate('en', `err.${code}`, params));
+    this.name = 'EngineError'; this.code = code; this.params = params;
+  }
+}
+const fail = (code, params) => { throw new EngineError(code, params); };
 const children = element => Array.from(element?.childNodes || []).filter(n => n.nodeType === 1);
 function find(element, path) {
   return path.split('/').reduce((node, part) => children(node).find(n => n.nodeName === part), element);
 }
 function required(element, path) {
   const value = find(element, path)?.textContent?.trim();
-  if (!value) fail(`Отсутствует обязательное поле ${path}.`);
+  if (!value) fail('missingField', {path});
   return value;
 }
 function numberText(value, label) {
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) fail(`Некорректное число в ${label}.`);
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) fail('invalidNumber', {label});
   const result = Number(value);
-  if (!Number.isFinite(result)) fail(`Неконечное число в ${label}.`);
+  if (!Number.isFinite(result)) fail('nonfiniteNumber', {label});
   return result;
 }
 const num = (element, path) => numberText(required(element, path), path);
 const grid = (element, path) => ['East', 'North', 'Elevation'].map(key => num(element, `${path}/${key}`));
 const keyOf = (name, side) => `${name}\u0000${side}`;
 function checkTextSize(text) {
-  if (typeof text !== 'string' || !text.trim()) fail('Файл пуст.');
-  if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) fail('Размер файла превышает 20 МБ.');
+  if (typeof text !== 'string' || !text.trim()) fail('emptyFile');
+  if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) fail('fileTooLarge');
 }
 export function parseXML(text) {
   checkTextSize(text);
-  if (/<!DOCTYPE|<!ENTITY/i.test(text)) fail('XML с DTD или объявлениями сущностей не поддерживается.');
+  if (/<!DOCTYPE|<!ENTITY/i.test(text)) fail('dtd');
   const doc = new DOMParser().parseFromString(text.replace(/^\uFEFF/, ''), 'application/xml');
   const root = doc.documentElement;
-  if (!root || doc.getElementsByTagName('parsererror').length || root.nodeName === 'parsererror') fail('Не удалось прочитать XML. Проверьте структуру файла.');
-  if (root.nodeName !== 'JOBFile' || root.namespaceURI || root.getAttribute('product') !== 'GEDO Rec') fail('Ожидается XML проекта GEDO Rec с корнем JOBFile.');
+  if (!root || doc.getElementsByTagName('parsererror').length || root.nodeName === 'parsererror') fail('xmlUnreadable');
+  if (root.nodeName !== 'JOBFile' || root.namespaceURI || root.getAttribute('product') !== 'GEDO Rec') fail('notGedo');
   const book = find(root, 'Fieldbook');
-  if (!book) fail('В XML отсутствует Fieldbook.');
+  if (!book) fail('noFieldbook');
   const state = {}, points = [], excluded = [], seen = new Set();
   const records = new Set(['UnitsRecord', 'StationRecord', 'TargetRecord', 'TrolleyRecord', 'AlignmentRecord', 'TrolleyOriRecord', 'WeatherRecord']);
   for (const element of children(book)) {
@@ -47,24 +56,24 @@ export function parseXML(text) {
     const name = required(element, 'Name');
     const deleted = required(element, 'Deleted');
     if (deleted === 'True' || required(element, 'Classification') !== 'Normal') { excluded.push(name); continue; }
-    if (deleted !== 'False') fail(`${name}: некорректный признак Deleted.`);
-    if (!find(element, 'SensorValues')) fail(`${name}: отсутствуют SensorValues.`);
-    if (seen.has(name)) fail(`Повторяется имя сечения ${name}. Разделите съёмки или исправьте имена.`);
+    if (deleted !== 'False') fail('badDeleted', {name});
+    if (!find(element, 'SensorValues')) fail('noSensorValues', {name});
+    if (seen.has(name)) fail('duplicateSection', {name});
     seen.add(name);
     const needed = ['UnitsRecord', 'StationRecord', 'TargetRecord', 'TrolleyRecord', 'AlignmentRecord', 'TrolleyOriRecord'];
-    for (const field of needed) if (!state[field]) fail(`${name}: перед точкой отсутствует ${field}.`);
+    for (const field of needed) if (!state[field]) fail('missingRecord', {name, record: field});
     const [u, st, tar, tr, al, ori] = needed.map(k => state[k]);
-    if (required(u, 'Distance') !== 'Metres' || required(u, 'Angles') !== 'Gons') fail('Поддерживаются только метры и гоны (Metres / Gons).');
-    if (required(tr, 'Name') !== 'GedoCE_2.0' || required(tr, 'Version') !== '2.0') fail('Поддерживается только тележка GedoCE_2.0 версии 2.0.');
+    if (required(u, 'Distance') !== 'Metres' || required(u, 'Angles') !== 'Gons') fail('units');
+    if (required(tr, 'Name') !== 'GedoCE_2.0' || required(tr, 'Version') !== '2.0') fail('trolley');
     const orientation = ['FixSide', 'PrismSide', 'HeightRefSide', 'Chainage'].map(k => required(ori, k));
-    if (orientation.slice(0, 3).some(v => v !== 'Left') || !['Ascending', 'Descending'].includes(orientation[3])) fail(`${name}: неподдерживаемая ориентация ${orientation.join(' / ')}. Проверена только Left / Left / Left.`);
+    if (orientation.slice(0, 3).some(v => v !== 'Left') || !['Ascending', 'Descending'].includes(orientation[3])) fail('orientation', {name, orientation: orientation.join(' / ')});
     const h = num(tr, 'FixSide/VerticalOffset') + num(tar, 'TargetHeight'), d = num(tr, 'FixSide/HorizontalOffset');
     const gauge = num(element, 'SensorValues/Gauge'), theta = num(element, 'SensorValues/Inclination') * Math.PI / 200;
     const chain = num(element, 'SensorValues/TrueChainage'), base = num(al, 'CantBase'), nominal = num(al, 'ReferenceGauge');
     const p = grid(element, 'ComputedGrid');
-    if (!(gauge > 0 && base > 0 && nominal > 0 && h > 0 && Math.abs(theta) < Math.PI / 2)) fail(`${name}: некорректные геометрические параметры.`);
-    if (num(st, 'ScaleFactor') !== 1) fail('Масштаб станции, отличный от 1, пока не проверен.');
-    if (state.WeatherRecord && required(state.WeatherRecord, 'Active') !== 'False') fail('Активные атмосферные поправки пока не проверены.');
+    if (!(gauge > 0 && base > 0 && nominal > 0 && h > 0 && Math.abs(theta) < Math.PI / 2)) fail('geometry', {name});
+    if (num(st, 'ScaleFactor') !== 1) fail('scale');
+    if (state.WeatherRecord && required(state.WeatherRecord, 'Active') !== 'False') fail('weather');
     const az = (num(element, 'Circle/HorizontalCircle') + num(st, 'Orientation')) * Math.PI / 200;
     const zen = num(element, 'Circle/VerticalCircle') * Math.PI / 200;
     const prismConstant = num(tar, 'PrismConstant'), dist = num(element, 'Circle/EDMDistance') + prismConstant;
@@ -73,11 +82,11 @@ export function parseXML(text) {
     const line = required(element, 'LineName'), station = required(st, 'Name');
     const context = JSON.stringify([line, st.getAttribute('ID') || null, tr.getAttribute('ID') || null, h, d, base, nominal, orientation, prismConstant, required(tar, 'TargetType')]);
     points.push({name, line, p, gauge, theta, chain, h, d, base, nominal, orientation, station, context, raw_residual: check.map((v, i) => (v - p[i]) * 1000)});
-    if (points.length > MAX_POINTS) fail(`Слишком много сечений: предел ${MAX_POINTS}.`);
+    if (points.length > MAX_POINTS) fail('tooManySections', {max: MAX_POINTS});
   }
-  if (!points.length) fail('В проекте нет действительных измерений пути.');
+  if (!points.length) fail('noValidPoints');
   return {points, excluded, metadata: {
-    project: root.getAttribute('jobName') || 'Проект GEDO', version: root.getAttribute('version') || '',
+    project: root.getAttribute('jobName') || 'GEDO', version: root.getAttribute('version') || '',
     timestamp: root.getAttribute('TimeStamp') || '', count: points.length,
     lines: [...new Set(points.map(p => p.line))], stations: [...new Set(points.map(p => p.station))],
     orientations: [...new Map(points.map(p => [p.orientation.join('/'), p.orientation])).values()],
@@ -89,8 +98,8 @@ export function parseXML(text) {
   }};
 }
 export function segments(points, maxGap = 3, minStep = 0.001) {
-  if (!points.length) fail('Нет точек для расчёта.');
-  if (!Number.isFinite(maxGap) || !(0 < minStep && minStep < maxGap)) fail('Порог разрыва должен быть больше 0,001 м.');
+  if (!points.length) fail('noPoints');
+  if (!Number.isFinite(maxGap) || !(0 < minStep && minStep < maxGap)) fail('gapThreshold');
   const runs = [], breaks = []; let run = [points[0]];
   for (let i = 1; i < points.length; i++) {
     const prev = points[i - 1], q = points[i];
@@ -98,7 +107,7 @@ export function segments(points, maxGap = 3, minStep = 0.001) {
     const sign = q.orientation[3] === 'Ascending' ? 1 : -1;
     let reason = null;
     if (q.context !== prev.context) reason = 'configuration/station/line changed';
-    else if (step < minStep || Math.abs(ds) < minStep) fail(`${prev.name} / ${q.name}: повторное или слишком близкое измерение.`);
+    else if (step < minStep || Math.abs(ds) < minStep) fail('tooClose', {a: prev.name, b: q.name});
     else if (step > maxGap || Math.abs(ds) > maxGap) reason = 'gap';
     else if (ds * sign <= 0) reason = 'chainage reversal';
     if (reason) { runs.push(run); breaks.push([prev.name, q.name, reason]); run = []; }
@@ -114,7 +123,7 @@ function leastSquares(A, V) {
   const scale = Math.max(...R.flat().map(Math.abs));
   for (let k = 0; k < n; k++) {
     const x = R.slice(k).map(row => row[k]), norm = Math.hypot(...x);
-    if (norm <= scale * Number.EPSILON * 32) fail('Неустойчивая оценка направления: вырожденное окно измерений.');
+    if (norm <= scale * Number.EPSILON * 32) fail('degenerate');
     const alpha = x[0] >= 0 ? -norm : norm;
     x[0] -= alpha; const length = Math.hypot(...x), v = x.map(value => value / length);
     for (let col = k; col < n; col++) {
@@ -137,7 +146,7 @@ function leastSquares(A, V) {
 export function calculate(points, maxGap = 3) {
   const {runs, breaks} = segments(points, maxGap), rows = [];
   runs.forEach((run, segmentIndex) => {
-    if (run.length < 5) fail(`В сегменте ${segmentIndex + 1} только ${run.length} сечений. Для расчёта нужно не менее пяти.`);
+    if (run.length < 5) fail('shortSegment', {segment: segmentIndex + 1, count: run.length});
     const s = [0];
     for (let i = 1; i < run.length; i++) s.push(s[i - 1] + Math.hypot(run[i].p[0] - run[i - 1].p[0], run[i].p[1] - run[i - 1].p[1]));
     for (let i = 0; i < run.length; i++) {
@@ -146,7 +155,7 @@ export function calculate(points, maxGap = 3) {
       const A = u.map(value => [1, value, value * value, value * value * value]);
       const V = window.map(p => p.p.map((value, axis) => value - q.p[axis]));
       const coeff = leastSquares(A, V), tangent = coeff[1].slice(0, 2), norm = Math.hypot(...tangent);
-      if (norm < 1e-8 || tangent[0] * (window[4].p[0] - window[0].p[0]) + tangent[1] * (window[4].p[1] - window[0].p[1]) <= 0) fail(`${q.name}: не удалось определить направление пути.`);
+      if (norm < 1e-8 || tangent[0] * (window[4].p[0] - window[0].p[0]) + tangent[1] * (window[4].p[1] - window[0].p[1]) <= 0) fail('direction', {name: q.name});
       const t = tangent.map(v => v / norm), n = [t[1], -t[0]], grade = coeff[1][2];
       const {theta: a, h, d, gauge: g} = q;
       const lateral = h * Math.sin(a) - d * Math.cos(a);
@@ -154,7 +163,7 @@ export function calculate(points, maxGap = 3) {
       const delta = [n[0] * g * Math.cos(a), n[1] * g * Math.cos(a), g * Math.sin(a)];
       for (const [side, fraction] of [['L', 0], ['C', 0.5], ['R', 1]]) {
         const xyz = L.map((v, axis) => v + fraction * delta[axis]);
-        if (!xyz.every(Number.isFinite)) fail(`${q.name}: результат расчёта не является конечным числом.`);
+        if (!xyz.every(Number.isFinite)) fail('nonfiniteResult', {name: q.name});
         rows.push({name: q.name, point: q.name + side, code: POINT_CODE, side, line: q.line, chainage_m: q.chain, gauge_mm: g * 1000,
           cant_mm: q.base * Math.sin(a) * 1000, E: xyz[0], N: xyz[1], H: xyz[2], segment: segmentIndex + 1,
           grade, tE: t[0], tN: t[1], window: window.map(p => p.name).join('|')});
@@ -166,7 +175,7 @@ export function calculate(points, maxGap = 3) {
 // Round the shortest decimal representation, exactly as Decimal(str(float(x)))
 // with ROUND_HALF_UP. BigInt avoids lost digits at GSI's 16-digit boundary.
 export function millimeters(value) {
-  if (!Number.isFinite(value)) fail('Координата должна быть конечным числом.');
+  if (!Number.isFinite(value)) fail('coordNonfinite');
   const negative = value < 0, [mantissa, exponent = '0'] = Math.abs(value).toString().toLowerCase().split('e');
   const [whole, fraction = ''] = mantissa.split('.');
   let integer = BigInt(whole + fraction), power = Number(exponent) - fraction.length + 3;
@@ -175,17 +184,17 @@ export function millimeters(value) {
   return negative ? -integer : integer;
 }
 export function writeGSI(rows) {
-  if (!rows.length) fail('Нет точек для экспорта.');
-  if (rows.length > 9999) fail('GSI содержит более 9999 точек. Выберите один рельс или разделите исходный проект.');
+  if (!rows.length) fail('noExportPoints');
+  if (rows.length > 9999) fail('gsiTooMany');
   const names = new Set();
   const output = rows.map((row, i) => {
     const name = row.point;
-    if (!/^[A-Za-z0-9_-]{1,16}$/.test(name) || name.startsWith('0')) fail(`Имя ${name} не подходит для GSI: нужно до 16 латинских букв, цифр, _ или -, без ведущего 0.`);
-    if (names.has(name)) fail(`Повторяется имя точки GSI ${name}.`); names.add(name);
+    if (!/^[A-Za-z0-9_-]{1,16}$/.test(name) || name.startsWith('0')) fail('gsiBadName', {name});
+    if (names.has(name)) fail('gsiDuplicate', {name}); names.add(name);
     const words = [`11${String(i + 1).padStart(4, '0')}+${name.padStart(16, '0')}`];
     for (const [wi, axis] of [['81', 'E'], ['82', 'N'], ['83', 'H']]) {
       const value = millimeters(row[axis]), absolute = value < 0n ? -value : value;
-      if (absolute >= 10n ** 16n) fail('Координата превышает допустимую ширину поля GSI.');
+      if (absolute >= 10n ** 16n) fail('gsiFieldWidth');
       words.push(`${wi}..00${value < 0n ? '-' : '+'}${String(absolute).padStart(16, '0')}`);
     }
     words.push(`71....+${POINT_CODE.padStart(16, '0')}`);
@@ -193,22 +202,22 @@ export function writeGSI(rows) {
   }).join('');
   const decoded = readGSI(output);
   decoded.forEach((r, i) => {
-    if (r.point !== rows[i].point || r.code !== POINT_CODE || ['E', 'N', 'H'].some(axis => r[axis] !== millimeters(rows[i][axis]))) fail('Ошибка обратной проверки GSI.');
+    if (r.point !== rows[i].point || r.code !== POINT_CODE || ['E', 'N', 'H'].some(axis => r[axis] !== millimeters(rows[i][axis]))) fail('gsiRoundtrip');
   });
   return output;
 }
 export function readGSI(text) {
   return text.split(/\r?\n/).filter(Boolean).map((line, i) => {
-    if (!line.startsWith('*')) fail('Ожидается GSI-16.');
+    if (!line.startsWith('*')) fail('gsiExpected');
     const words = line.slice(1).trim().split(/\s+/);
-    if (![4, 5].includes(words.length) || !/^11\d{4}\+[0-9A-Za-z_-]{16}$/.test(words[0]) || Number(words[0].slice(2, 6)) !== i + 1) fail('Некорректный блок GSI.');
+    if (![4, 5].includes(words.length) || !/^11\d{4}\+[0-9A-Za-z_-]{16}$/.test(words[0]) || Number(words[0].slice(2, 6)) !== i + 1) fail('gsiBadBlock');
     const result = {point: words[0].slice(7).replace(/^0+/, '')};
     [['81', 'E'], ['82', 'N'], ['83', 'H']].forEach(([wi, axis], j) => {
-      if (!new RegExp(`^${wi}\\.\\.00[+-]\\d{16}$`).test(words[j + 1])) fail('Некорректное слово координат GSI.');
+      if (!new RegExp(`^${wi}\\.\\.00[+-]\\d{16}$`).test(words[j + 1])) fail('gsiBadCoordWord');
       result[axis] = BigInt(words[j + 1].slice(6));
     });
     if (words.length === 5) {
-      if (!/^71\.\.\.\.\+\d{16}$/.test(words[4])) fail('Некорректное слово кода точки GSI.');
+      if (!/^71\.\.\.\.\+\d{16}$/.test(words[4])) fail('gsiBadCodeWord');
       result.code = words[4].slice(7).replace(/^0+/, '') || '0';
     }
     return result;
@@ -218,7 +227,7 @@ const csvValue = value => {
   const text = String(value ?? ''); return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 export function writeCSV(rows) {
-  if (!rows.length) fail('Нет строк для экспорта.');
+  if (!rows.length) fail('noRows');
   const fields = Object.keys(rows[0]);
   return '\uFEFF' + [fields.map(csvValue).join(';'), ...rows.map(row => fields.map(k => csvValue(row[k])).join(';'))].join('\r\n') + '\r\n';
 }
@@ -236,41 +245,41 @@ function parseCommaCSV(text) {
       if (c === '\r' && text[i + 1] === '\n') i++;
       row.push(field); rows.push(row); row = []; field = ''; closed = false;
     } else {
-      if (closed) fail('Некорректные кавычки в CSV GEDO Office.');
+      if (closed) fail('csvQuotes');
       field += c;
     }
   }
-  if (quoted) fail('Незакрытые кавычки в CSV GEDO Office.');
+  if (quoted) fail('csvUnclosed');
   if (field || row.length) { row.push(field); rows.push(row); }
   return rows;
 }
 export function parseReference(text) {
   checkTextSize(text); const data = parseCommaCSV(text), result = new Map();
   const settings = ['Berechnung der Achse: D = gemessene Spurweite / 2', 'Lagebezug fuer Schienenpunkte: Schieneninnenkante', 'Hoehenbezug fuer Schienenpunkte: Schieneninnenkante'];
-  if (settings.some((value, i) => data[i + 1]?.length !== 1 || data[i + 1][0] !== value)) fail('CSV GEDO Office должен использовать измеренную ширину колеи и Schieneninnenkante для плана и высоты.');
+  if (settings.some((value, i) => data[i + 1]?.length !== 1 || data[i + 1][0] !== value)) fail('refSettings');
   const expected = ['Name', 'Code', ...['Links', 'Mitte', 'Rechts'].flatMap(side => ['Rechtsw.', 'Hochw.', 'Hoehe'].map(k => `${k}(${side})[m]`))];
-  if (expected.some((value, i) => data[4]?.[i] !== value)) fail('Неожиданные столбцы CSV. Загрузите экспорт All lines из GEDO Office.');
+  if (expected.some((value, i) => data[4]?.[i] !== value)) fail('refColumns');
   for (const row of data.slice(5)) {
     if (!row[0]) continue;
-    if (row.length < 15) fail(`Неполная строка CSV для ${row[0]}.`);
+    if (row.length < 15) fail('refIncomplete', {name: row[0]});
     for (const [k, side] of [...'LCR'].entries()) {
       const key = keyOf(row[0], side);
-      if (result.has(key)) fail(`Повторяется сечение ${row[0]} в эталоне.`);
+      if (result.has(key)) fail('refDuplicate', {name: row[0]});
       const xyz = row.slice(2 + 3 * k, 5 + 3 * k).map((v, j) => numberText(v.trim(), `${row[0]} / ${side} / ${j}`));
-      result.set(key, {xyz, cant: numberText(row[11].trim(), 'возвышение'), gauge: numberText(row[12].trim(), 'ширина колеи'), chain: numberText(row[13].trim(), 'километраж'), line: row[14]});
+      result.set(key, {xyz, cant: numberText(row[11].trim(), 'cant'), gauge: numberText(row[12].trim(), 'gauge'), chain: numberText(row[13].trim(), 'chainage'), line: row[14]});
     }
-    if (result.size > MAX_POINTS * 3) fail('Слишком много сечений в CSV.');
+    if (result.size > MAX_POINTS * 3) fail('refTooMany');
   }
-  if (!result.size) fail('В эталонном CSV нет точек.'); return result;
+  if (!result.size) fail('refEmpty'); return result;
 }
 export function compare(rows, reference) {
   const refs = typeof reference === 'string' ? parseReference(reference) : reference;
-  if (!(refs instanceof Map)) fail('Некорректный эталон сравнения.');
+  if (!(refs instanceof Map)) fail('badReference');
   const keys = new Set(rows.map(r => keyOf(r.name, r.side)));
-  if (keys.size !== refs.size || [...keys].some(k => !refs.has(k))) fail('Наборы сечений XML и CSV не совпадают. Используйте экспорт этого же проекта.');
+  if (keys.size !== refs.size || [...keys].some(k => !refs.has(k))) fail('setsMismatch');
   const qc = rows.map(row => {
     const ref = refs.get(keyOf(row.name, row.side));
-    if (ref.line !== row.line || Math.abs(ref.chain - row.chainage_m) > 0.001 || Math.abs(ref.gauge - row.gauge_mm) > 0.051) fail(`Сечение ${row.point}: линия, километраж или ширина не совпадают с эталоном.`);
+    if (ref.line !== row.line || Math.abs(ref.chain - row.chainage_m) > 0.001 || Math.abs(ref.gauge - row.gauge_mm) > 0.051) fail('sectionMismatch', {point: row.point});
     const [dE_mm, dN_mm, dH_mm] = ['E', 'N', 'H'].map((axis, i) => (row[axis] - ref.xyz[i]) * 1000);
     const dXY_mm = Math.hypot(dE_mm, dN_mm);
     return {...row, ref_E: ref.xyz[0], ref_N: ref.xyz[1], ref_H: ref.xyz[2], ref_cant_mm: ref.cant, dCant_mm: row.cant_mm - ref.cant,

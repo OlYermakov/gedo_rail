@@ -1,22 +1,29 @@
 # GEDO Rail — XML → Leica GSI-16
 
-Веб-приложение для расчёта координат внутренних кромок обоих рельсов и геометрической оси из проекта GEDO Rec.
+A web app that computes coordinates of the inner edges of both rails and of the geometric track axis from a GEDO Rec project.
 
-**Приложение:** [gedo-rail-converter.lonesinner.chatgpt.site](https://gedo-rail-converter.lonesinner.chatgpt.site/)
+**App:** [gedo-rail-converter.lonesinner.chatgpt.site](https://gedo-rail-converter.lonesinner.chatgpt.site/)
 
-XML и CSV обрабатываются в памяти браузера: они не отправляются на сервер, не сохраняются после перезагрузки и не требуют внешних сервисов. Учебный пример содержит только искусственные данные.
+XML and CSV files are processed in browser memory: they are not sent to a server, are not kept after a reload and need no external services. The demo example contains synthetic data only.
 
-## Возможности
+## Features
 
-- Загрузка GEDO XML, распознавание настроек проекта, схема пути и таблица координат.
-- Выгрузка L / R / LR / LCR / C в Leica GSI-16 и таблицы CSV.
-- Фиксированный код всех точек **50**: WI71 в каждом блоке GSI, столбец `code` в CSV.
-- Необязательное сравнение с экспортом GEDO Office, покомпонентные расхождения и контрольный CSV.
-- Светлое инженерное оформление, адаптация для небольших экранов.
+- Load a GEDO XML file; detected project settings, track plan and coordinate table.
+- Export L / R / LR / LCR / C as Leica GSI-16 and as CSV tables.
+- Fixed point code **50** for all points: WI71 in every GSI block, `code` column in the CSV.
+- Optional comparison with a GEDO Office export, per-component differences and a QC CSV.
+- Interface in **German** (default), **English** and **Ukrainian**.
+- Light engineering design, works on small screens.
 
-## Локальный запуск
+## Languages
 
-Нужен любой HTTP-сервер. Например:
+The interface opens in German. Use the **УКР / EN / DE** switch in the top bar; the choice is remembered in the browser. A language can also be set by link: `?lang=de`, `?lang=en` or `?lang=uk`.
+
+All texts live in `dist/i18n.js`. The calculation engine throws errors with a stable `code` and `params`; the interface translates them, and `error.message` is English for Node.js callers.
+
+## Running locally
+
+Any HTTP server will do, for example:
 
 ```sh
 git clone https://github.com/OlYermakov/gedo_rail.git
@@ -24,43 +31,44 @@ cd gedo_rail
 python -m http.server 3000 --directory dist
 ```
 
-Откройте http://localhost:3000. Установка Node.js для работы приложения не нужна. Файлы должны обслуживаться через HTTP из-за ES-модулей.
+Open http://localhost:3000. Node.js is not needed to run the app. The files must be served over HTTP because they are ES modules.
 
-## Исходный код
+## Source code
 
-- `dist/index.html`, `dist/app.js` — интерфейс.
-- `dist/engine.js` — расчёт, GSI-16 и CSV, сравнение с GEDO Office.
-- `dist/style.css`, `dist/drafting.css`, `dist/instrument.svg`, `dist/favicon.svg` — оформление.
-- `tests/engine.test.mjs` — автономные проверки на синтетических данных.
-- `tests/reference.test.mjs` — дополнительная проверка по внешнему контрольному набору.
+- `dist/index.html`, `dist/app.js` — interface.
+- `dist/i18n.js` — German, English and Ukrainian texts.
+- `dist/engine.js` — calculation, GSI-16 and CSV, comparison with GEDO Office.
+- `dist/style.css`, `dist/drafting.css`, `dist/instrument.svg`, `dist/favicon.svg` — design.
+- `tests/engine.test.mjs` — self-contained checks on synthetic data.
+- `tests/reference.test.mjs` — additional check against an external control data set.
 
-В репозитории нет исходных проектов съёмки, рабочих координат, настроек доступа Sites или учётных данных.
+The repository contains no source survey projects, working coordinates, hosting access settings or credentials.
 
-## Проверки
+## Tests
 
 ```sh
 npm ci
 npm test
 ```
 
-Основные тесты запускаются на чистой копии репозитория и используют только синтетические данные. Для дополнительной проверки на исходном контрольном наборе распакуйте пакет GEDO XML → GSI-16 отдельно от репозитория:
+The main tests run on a clean checkout and use synthetic data only. For the additional check on the original control data set, unpack the GEDO XML → GSI-16 package outside the repository:
 
 ```sh
 GEDO_FIXTURE_DIR=/absolute/path/to/gedo_transfer npm run test:reference
 ```
 
-Внешний набор содержит рабочие измерения и не включён в публичный репозиторий. При разработке исходная версия была проверена на 831 точке двух участков: координаты браузерной версии согласуются с Python в пределах 1×10⁻⁵ м. При добавлении кода 50 остальные слова десяти GSI-файлов сохраняются побайтно.
+The external set contains real survey measurements and is not part of the public repository. It covers 831 points on two track sections: the browser coordinates agree with the Python reference within 1×10⁻⁵ m, and adding code 50 leaves every other word of the ten GSI files byte-identical.
 
-## Границы поддержки
+## Scope
 
-Вычислительное ядро — восстановленная модель **RECONSTRUCTED 1.0**, не официальная реализация производителя. Поддержаны GedoCE_2.0 версии 2.0, метры/гоны, FixSide / PrismSide / HeightRefSide = Left / Left / Left и оба направления километража. На сегмент необходимо не менее пяти сечений; шаг больше 3 м создаёт разрыв. Неподдерживаемые настройки останавливают расчёт.
+The calculation engine is the reconstructed model **RECONSTRUCTED 1.0**, not an official implementation by the manufacturer. Supported: GedoCE_2.0 version 2.0, metres/gons, FixSide / PrismSide / HeightRefSide = Left / Left / Left, both chainage directions. A segment needs at least five sections; a step of more than 3 m creates a gap. Unsupported settings stop the calculation.
 
-Высоты и система координат сохраняются без трансформации. Ось — середина плановых координат и высот рельсов. До 20 МБ XML, до 20 000 сечений, до 9999 точек в одном GSI; идентификаторы — до 16 ASCII-символов без ведущего нуля. Код точки `50` записывается словом `71....+0000000000000050`.
+Heights and the coordinate system are kept without transformation. The axis is the midpoint of the rail plan coordinates and heights. Limits: 20 MB XML, 20,000 sections, 9,999 points per GSI file; point IDs up to 16 ASCII characters without a leading zero. Point code `50` is written as the word `71....+0000000000000050`.
 
-Плановые расхождения относительно GEDO Office на исходных участках достигали 2,072 мм и 1,755 мм; 547 из 554 точек рельсов имели расхождение ≤1 мм. Это соответствие контрольному экспорту, а не гарантия абсолютной точности съёмки. Импорт в CAPLAN и Leica Captivate пока не проверен.
+Plan differences to GEDO Office on the original sections reached 2.072 mm and 1.755 mm; 547 of 554 rail points differ by ≤1 mm. This is agreement with a control export, not a guarantee of absolute survey accuracy. Import into CAPLAN and Leica Captivate has not been verified yet.
 
-## Публикация
+## Publishing
 
-`dist/` готов к размещению на любом статическом хостинге без сборки. Для GitHub Pages можно выбрать ветку `main`, каталог `/ (root)`: корневой `index.html` перенаправляет в `dist/`, `.nojekyll` отключает обработку Jekyll.
+`dist/` can be hosted on any static host without a build step. For GitHub Pages choose the `main` branch and the `/ (root)` folder: the root `index.html` redirects to `dist/`, and `.nojekyll` disables Jekyll processing.
 
-Описание формата: [Leica GSI Online](https://uksurveyingequipment.com/pdf/leica-flexline-gsi-manual.pdf).
+Format reference: [Leica GSI Online](https://uksurveyingequipment.com/pdf/leica-flexline-gsi-manual.pdf).
