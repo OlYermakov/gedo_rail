@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+*.log
+.openai/local/
+
+.openai/
+data/
+legacy/
+results/
+coverage/
+.env
+.env.*

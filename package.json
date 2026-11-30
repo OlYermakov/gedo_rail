@@ -1,0 +1,12 @@
+{
+  "name": "gedo-rail-converter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs",
+    "test:reference": "node --test tests/reference.test.mjs"
+  },
+  "devDependencies": {
+    "@xmldom/xmldom": "0.9.12"
+  }
+}
