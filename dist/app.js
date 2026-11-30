@@ -1,5 +1,5 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=fe8b1c1029';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=fe8b1c1029';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=66f2b54598';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=66f2b54598';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -42,6 +42,7 @@ function setLanguage(next) {
 const state = {
   parsed: null, rows: [], breaks: [], reference: null, qc: null, filename: '', referenceName: '',
   page: 0, selected: null, hover: null, revision: 0, refRevision: 0, plot: [],
+  view: {z: 1, px: 0, py: 0}, // plan zoom factor and pan offset in CSS pixels
   notice: null,            // {parts: [message], type}
   upload: null,            // {title: message, subtitle: message} while not showing a parsed project
   refStatus: msg('ref.optional')
@@ -91,7 +92,7 @@ function updateExports() {
 
 function reset() {
   if (state.reference) setRefStatus(msg('ref.waiting', {name: state.referenceName}));
-  Object.assign(state, {parsed: null, rows: [], breaks: [], qc: null, page: 0, selected: null, hover: null, plot: []});
+  Object.assign(state, {parsed: null, rows: [], breaks: [], qc: null, page: 0, selected: null, hover: null, plot: [], view: {z: 1, px: 0, py: 0}});
   render();
 }
 
@@ -188,7 +189,7 @@ const sideName = side => t({L: 'side.left', C: 'side.axis', R: 'side.right'}[sid
 
 function render() {
   const p = state.parsed, m = p?.metadata;
-  $('project-details').hidden = !p; $('plot-empty').hidden = !!p; $('plot-note').hidden = !p;
+  $('project-details').hidden = !p; $('plot-empty').hidden = !!p; $('plot-note').hidden = !p; $('plan-wrap').classList.toggle('has-data', !!p);
   renderUpload();
   if (p) {
     const chainage = [...new Set(p.points.map(x => x.orientation[3]))].map(x => t(x === 'Ascending' ? 'details.ascending' : 'details.descending')).join(', ');
@@ -253,7 +254,13 @@ function renderTable() {
   $('page-prev').disabled = state.page === 0; $('page-next').disabled = state.page >= pages - 1;
 }
 
-function selectSection(name) { state.selected = name; renderCross(); renderTable(); drawPlan(); }
+function selectSection(name, fromPlan = false) {
+  state.selected = name; renderCross(); renderTable(); drawPlan();
+  if (!fromPlan && state.view.z > 1) { // keep the chosen section in view when zoomed in
+    const p = state.plot.find(q => q.name === name), {w, h} = state.planSize || {};
+    if (p && (p.x < 40 || p.x > w - 40 || p.y < 40 || p.y > h - 40)) { state.view.px -= p.x - w / 2; state.view.py -= p.y - h / 2; drawPlan(); }
+  }
+}
 
 function renderCross() {
   const r = state.rows.filter(row => row.name === state.selected), mm = t('unit.mm');
@@ -264,6 +271,9 @@ function renderCross() {
   // Real tilt exaggerated 4x so a few millimetres of cant are visible; clamped to ±10°.
   const angle = Math.max(-10, Math.min(10, Math.atan2(dh, r.length ? r[0].gauge_mm : 1435) * 180 / Math.PI * 4));
   $('cross-rig').style.transform = `rotate(${-angle}deg)`;
+  $('cross-coords').innerHTML = r.length
+    ? r.map(row => `<tr class="${row.side.toLowerCase()}"><th>${esc(row.point)}</th><td>${fmt(row.E, 4)}</td><td>${fmt(row.N, 4)}</td><td>${fmt(row.H, 4)}</td></tr>`).join('')
+    : '<tr><td colspan="4">—</td></tr>';
 }
 
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -272,23 +282,39 @@ function drawPlan() {
   const canvas = $('plan'), rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   canvas.width = Math.round(rect.width * dpr); canvas.height = Math.round(rect.height * dpr);
   const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
-  const w = rect.width, h = rect.height; state.plot = [];
+  const w = rect.width, h = rect.height; state.plot = []; state.planSize = {w, h};
   if (!state.rows.length) return;
   const colors = {L: cssVar('--rail-l'), C: cssVar('--rail-c'), R: cssVar('--rail-r')};
   const ink = cssVar('--ink'), muted = cssVar('--muted'), surface = cssVar('--surface'), accent = cssVar('--accent');
-  const mono = `500 11px ${cssVar('--mono')}`;
+  const monoFamily = cssVar('--mono'), mono = `500 11px ${monoFamily}`;
   const rows = state.rows, Es = rows.map(r => r.E), Ns = rows.map(r => r.N);
   const minE = Math.min(...Es), maxE = Math.max(...Es), minN = Math.min(...Ns), maxN = Math.max(...Ns);
-  const scale = Math.min((w - 110) / Math.max(maxE - minE, 0.1), (h - 100) / Math.max(maxN - minN, 0.1));
-  const midE = (minE + maxE) / 2, midN = (minN + maxN) / 2, xy = r => [w / 2 + (r.E - midE) * scale, h / 2 - (r.N - midN) * scale - 4];
+  const base = Math.min((w - 110) / Math.max(maxE - minE, 0.1), (h - 100) / Math.max(maxN - minN, 0.1));
+  state.planBase = base;
+  const {z, px, py} = state.view, scale = base * z;
+  const midE = (minE + maxE) / 2, midN = (minN + maxN) / 2, xy = r => [w / 2 + (r.E - midE) * scale + px, h / 2 - (r.N - midN) * scale - 4 + py];
+  $('zoom-level').textContent = `${z < 10 ? fmt(z, 1) : Math.round(z)}×`;
+  $('zoom-out').disabled = z <= 1; $('zoom-in').disabled = z >= maxZoom();
+  canvas.style.touchAction = z > 1 ? 'none' : 'pan-y'; // zoomed in: one finger pans the plan; otherwise it scrolls the page
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const gaugePx = 1.435 * scale, detailed = gaugePx > 14;
+  // cross lines L–R for every section once the gauge is wide enough to see
+  if (detailed) {
+    const byName = new Map(); for (const r of rows) { if (!byName.has(r.name)) byName.set(r.name, {}); byName.get(r.name)[r.side] = r; }
+    ctx.strokeStyle = muted; ctx.globalAlpha = .45; ctx.lineWidth = 1;
+    for (const sec of byName.values()) { if (!sec.L || !sec.R) continue; const [x1, y1] = xy(sec.L), [x2, y2] = xy(sec.R); ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
   for (const side of ['L', 'R', 'C']) {
     const pts = rows.filter(row => row.side === side);
     const path = () => { ctx.beginPath(); let prev = null; for (const r of pts) { const [x, y] = xy(r); if (!prev || prev.segment !== r.segment) ctx.moveTo(x, y); else ctx.lineTo(x, y); prev = r; } };
-    if (side !== 'C') { // soft glow under each rail
-      path(); ctx.strokeStyle = colors[side]; ctx.globalAlpha = .18; ctx.lineWidth = 8; ctx.stroke(); ctx.globalAlpha = 1;
-    }
+    if (side !== 'C' && !detailed) { path(); ctx.strokeStyle = colors[side]; ctx.globalAlpha = .18; ctx.lineWidth = 8; ctx.stroke(); ctx.globalAlpha = 1; }
     path(); ctx.strokeStyle = colors[side]; ctx.lineWidth = side === 'C' ? 1.2 : 2.4; ctx.setLineDash(side === 'C' ? [4, 5] : []); ctx.stroke(); ctx.setLineDash([]);
+    if (detailed) { // individual computed points
+      const radius = Math.min(5, 2 + gaugePx / 60);
+      ctx.fillStyle = colors[side]; ctx.strokeStyle = surface; ctx.lineWidth = 1.5;
+      for (const r of pts) { const [x, y] = xy(r); if (x < -10 || x > w + 10 || y < -10 || y > h + 10) continue; ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    }
   }
   const centers = rows.filter(r => r.side === 'C');
   const label = (text, x, y, color) => {
@@ -298,15 +324,20 @@ function drawPlan() {
     ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 6) : ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
     ctx.fillStyle = ink; ctx.fillText(text, bx + 7, by + 15);
   };
+  // section names when they are far enough apart, otherwise only the first and last one
+  let spacing = Infinity;
+  for (let i = 1; i < centers.length; i++) { const [a, b] = [xy(centers[i - 1]), xy(centers[i])]; spacing = Math.min(spacing, Math.hypot(a[0] - b[0], a[1] - b[1]) || Infinity); }
+  ctx.font = mono;
   for (let i = 0; i < centers.length; i++) {
     const r = centers[i], [x, y] = xy(r); state.plot.push({x, y, name: r.name});
-    if (i === 0 || i === centers.length - 1) {
-      ctx.fillStyle = muted; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.font = mono; ctx.fillText(r.name, x + 8, y + 14);
+    if (spacing > 44 || i === 0 || i === centers.length - 1) {
+      if (x < -40 || x > w + 40 || y < -20 || y > h + 20) continue;
+      if (!detailed) { ctx.fillStyle = muted; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = muted; ctx.fillText(r.name, x + 8, y + 16);
     }
   }
   const mark = (name, strong) => {
-    const p = state.plot.find(q => q.name === name); if (!p) return;
+    const p = state.plot.find(q => q.name === name); if (!p || p.x < -6 || p.x > w + 6 || p.y < -6 || p.y > h + 6) return; // off-screen: no misleading clamped label
     if (strong) { ctx.fillStyle = accent; ctx.globalAlpha = .22; ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     ctx.fillStyle = strong ? accent : surface; ctx.strokeStyle = strong ? surface : accent; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(p.x, p.y, strong ? 6 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -314,18 +345,36 @@ function drawPlan() {
   };
   if (state.hover && state.hover !== state.selected) mark(state.hover, false);
   if (state.selected) mark(state.selected, true);
-  // north arrow
+  // north arrow (below the zoom tools)
   ctx.strokeStyle = muted; ctx.fillStyle = muted; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(w - 24, 46); ctx.lineTo(w - 24, 22); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(w - 24, 16); ctx.lineTo(w - 29, 26); ctx.lineTo(w - 19, 26); ctx.closePath(); ctx.fill();
-  ctx.font = `600 11px ${cssVar('--mono')}`; ctx.fillText('N', w - 28, 60);
-  // scale bar
+  ctx.beginPath(); ctx.moveTo(w - 24, 86); ctx.lineTo(w - 24, 62); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w - 24, 56); ctx.lineTo(w - 29, 66); ctx.lineTo(w - 19, 66); ctx.closePath(); ctx.fill();
+  ctx.font = `600 11px ${monoFamily}`; ctx.fillText('N', w - 28, 100);
+  // scale bar: 1-2-5 steps, from metres down to millimetres
   const desired = 80 / scale, power = 10 ** Math.floor(Math.log10(desired)), bar = [1, 2, 5, 10].map(x => x * power).find(x => x >= desired) || power * 10;
   const bx = w - 24 - bar * scale, by = h - 22;
   ctx.lineWidth = 3; ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + bar * scale / 2, by); ctx.stroke();
   ctx.strokeStyle = muted; ctx.beginPath(); ctx.moveTo(bx + bar * scale / 2, by); ctx.lineTo(bx + bar * scale, by); ctx.stroke();
-  ctx.fillStyle = muted; ctx.font = mono; const txt = `${fmt(bar, bar < 1 ? 1 : 0)} ${t('unit.m')}`;
+  ctx.fillStyle = muted; ctx.font = mono;
+  const txt = bar >= 1 ? `${fmt(bar, 0)} ${t('unit.m')}` : `${fmt(bar * 1000, bar * 1000 >= 1 ? 0 : 1)} ${t('unit.mm')}`;
   ctx.fillText(txt, bx + bar * scale - ctx.measureText(txt).width, by - 8);
+}
+
+// ---------- plan zoom & pan ----------
+// Deepest zoom still shows a whole cross-section (about 1.8 m) across the plan.
+const maxZoom = () => { const {w = 0, h = 0} = state.planSize || {}; return Math.max(1, Math.min(w, h * 1.6) / 1.8 / (state.planBase || 1)); };
+function zoomAt(factor, sx, sy) {
+  const v = state.view, {w, h} = state.planSize || {w: 0, h: 0};
+  const z = Math.min(maxZoom(), Math.max(1, v.z * factor)), f = z / v.z;
+  if (f === 1) return;
+  const u = sx - w / 2, q = sy - h / 2;
+  v.px = z === 1 ? 0 : u - (u - v.px) * f; v.py = z === 1 ? 0 : q - (q - v.py) * f; v.z = z;
+  drawPlan();
+}
+function zoomFit() { state.view = {z: 1, px: 0, py: 0}; drawPlan(); }
+function zoomStep(factor) {
+  const {w, h} = state.planSize || {w: 0, h: 0}, p = state.selected && state.plot.find(q => q.name === state.selected);
+  zoomAt(factor, p ? p.x : w / 2, p ? p.y : h / 2);
 }
 
 function demoXML() {
@@ -368,9 +417,56 @@ function nearestSection(e) {
   for (const p of state.plot) { const d = Math.hypot(p.x - x, p.y - y); if (d < dist) { best = p; dist = d; } }
   return best && dist < 35 ? best.name : null;
 }
-$('plan').addEventListener('click', e => { const name = nearestSection(e); if (name) selectSection(name); });
-$('plan').addEventListener('mousemove', e => { const name = nearestSection(e); if (name !== state.hover) { state.hover = name; $('plan').style.cursor = name ? 'pointer' : 'crosshair'; drawPlan(); } });
-$('plan').addEventListener('mouseleave', () => { if (state.hover) { state.hover = null; drawPlan(); } });
+const pointers = new Map(); let drag = null, pinch = null;
+const local = e => { const r = $('plan').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+$('plan').addEventListener('wheel', e => {
+  if (!state.rows.length) return;
+  e.preventDefault();
+  const [x, y] = local(e), step = e.deltaMode === 1 ? 0.12 : 0.0022;
+  zoomAt(Math.exp(-e.deltaY * step), x, y);
+}, {passive: false});
+$('plan').addEventListener('pointerdown', e => {
+  if (!state.rows.length) return;
+  pointers.set(e.pointerId, local(e)); $('plan').setPointerCapture(e.pointerId);
+  if (pointers.size === 1) drag = {start: local(e), px: state.view.px, py: state.view.py, moved: false, pan: e.pointerType !== 'touch' || state.view.z > 1};
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; if (drag) drag.moved = true;
+  }
+});
+$('plan').addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) { // plain hover
+    const name = nearestSection(e);
+    if (name !== state.hover) { state.hover = name; $('plan').style.cursor = name ? 'pointer' : state.view.z > 1 ? 'grab' : 'crosshair'; drawPlan(); }
+    return;
+  }
+  pointers.set(e.pointerId, local(e));
+  if (pointers.size === 2 && pinch) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    state.view.px += m[0] - pinch.m[0]; state.view.py += m[1] - pinch.m[1];
+    zoomAt(d / pinch.d, m[0], m[1]); pinch = {d, m}; drawPlan();
+  } else if (drag && drag.pan) {
+    const [x, y] = local(e), dx = x - drag.start[0], dy = y - drag.start[1];
+    if (Math.hypot(dx, dy) > 4) drag.moved = true;
+    if (drag.moved && state.view.z > 1) { state.view.px = drag.px + dx; state.view.py = drag.py + dy; $('plan').style.cursor = 'grabbing'; drawPlan(); }
+  }
+});
+const endPointer = e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) {
+    if (drag && !drag.moved && e.type === 'pointerup') { const name = nearestSection(e); if (name) selectSection(name, true); }
+    drag = null; $('plan').style.cursor = state.view.z > 1 ? 'grab' : 'crosshair';
+  }
+};
+$('plan').addEventListener('pointerup', endPointer);
+$('plan').addEventListener('pointercancel', endPointer);
+$('plan').addEventListener('pointerleave', () => { if (state.hover && !pointers.size) { state.hover = null; drawPlan(); } });
+$('plan').addEventListener('dblclick', e => { if (state.rows.length) { const [x, y] = local(e); zoomAt(2, x, y); } });
+$('zoom-in').addEventListener('click', () => zoomStep(1.8));
+$('zoom-out').addEventListener('click', () => zoomStep(1 / 1.8));
+$('zoom-fit').addEventListener('click', zoomFit);
 window.addEventListener('resize', () => requestAnimationFrame(drawPlan));
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => requestAnimationFrame(drawPlan));
 $('help-button').addEventListener('click', () => $('help-dialog').showModal());
