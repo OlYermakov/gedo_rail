@@ -2,6 +2,7 @@
  * Pure module (no DOM access on import) so the calculation engine and the
  * Node.js tests can use it too. Keys ending in `Html` contain trusted markup.
  */
+import {DOCS} from './docs.js?v=ed88e83417';
 export const LANGS = ['uk', 'en', 'de'];
 export const DEFAULT_LANG = 'de';
 const LOCALES = {uk: 'uk-UA', en: 'en-GB', de: 'de-DE'};
@@ -633,7 +634,7 @@ const de = {
   'err.sectionMismatch': 'Querschnitt {point}: Linie, Stationierung oder Spurweite weichen von der Referenz ab.'
 };
 
-export const MESSAGES = {uk, en, de};
+export const MESSAGES = {uk: {...uk, ...DOCS.uk}, en: {...en, ...DOCS.en}, de: {...de, ...DOCS.de}};
 
 export function translate(lang, key, params = {}) {
   const text = MESSAGES[lang]?.[key] ?? MESSAGES[DEFAULT_LANG][key] ?? key;

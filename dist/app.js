@@ -1,5 +1,7 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=66f2b54598';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=66f2b54598';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=ed88e83417';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=ed88e83417';
+import {demoXML} from './demo.js?v=ed88e83417';
+import {sectionSteps, renderSteps} from './explain.js?v=ed88e83417';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -271,6 +273,7 @@ function renderCross() {
   // Real tilt exaggerated 4x so a few millimetres of cant are visible; clamped to ±10°.
   const angle = Math.max(-10, Math.min(10, Math.atan2(dh, r.length ? r[0].gauge_mm : 1435) * 180 / Math.PI * 4));
   $('cross-rig').style.transform = `rotate(${-angle}deg)`;
+  renderExplain();
   $('cross-coords').innerHTML = r.length
     ? r.map(row => `<tr class="${row.side.toLowerCase()}"><th>${esc(row.point)}</th><td>${fmt(row.E, 4)}</td><td>${fmt(row.N, 4)}</td><td>${fmt(row.H, 4)}</td></tr>`).join('')
     : '<tr><td colspan="4">—</td></tr>';
@@ -377,15 +380,13 @@ function zoomStep(factor) {
   zoomAt(factor, p ? p.x : w / 2, p ? p.y : h / 2);
 }
 
-function demoXML() {
-  const xmlText = text => esc(text);
-  const points = Array.from({length: 36}, (_, i) => {
-    const s = i * 1.1, E = 5000 + 0.35 * s + 0.002 * s * s, N = 10000 + 0.93 * s, H = 120 + 0.002 * s;
-    const dx = E - 5000, dy = N - 10000, dz = H - 120, D = Math.hypot(dx, dy, dz);
-    const az = Math.atan2(dx, dy) * 200 / Math.PI, z = D ? Math.acos(dz / D) * 200 / Math.PI : 100;
-    return `<PointRecord><Name>D${100 + i}</Name><Deleted>False</Deleted><Classification>Normal</Classification><LineName>DEMO</LineName><ComputedGrid><East>${E}</East><North>${N}</North><Elevation>${H}</Elevation></ComputedGrid><Circle><HorizontalCircle>${az}</HorizontalCircle><VerticalCircle>${z}</VerticalCircle><EDMDistance>${D + 0.035}</EDMDistance></Circle><SensorValues><Gauge>${1.435 + 0.001 * Math.sin(i * 0.2)}</Gauge><Inclination>${3 * Math.sin(i * 0.1)}</Inclination><TrueChainage>${s}</TrueChainage></SensorValues></PointRecord>`;
-  }).join('');
-  return `<?xml version="1.0"?><JOBFile product="GEDO Rec" jobName="${xmlText(t('demo.project'))}" version="2.4.2.0"><Fieldbook><UnitsRecord><Distance>Metres</Distance><Angles>Gons</Angles></UnitsRecord><StationRecord ID="DEMO"><Name>${xmlText(t('demo.station'))}</Name><ScaleFactor>1</ScaleFactor><Orientation>0</Orientation><InstrumentHeight>0</InstrumentHeight><Grid><East>5000</East><North>10000</North><Elevation>120</Elevation></Grid></StationRecord><TargetRecord><TargetHeight>0.1</TargetHeight><PrismConstant>-0.035</PrismConstant><TargetType>1</TargetType></TargetRecord><TrolleyRecord ID="DEMO"><Name>GedoCE_2.0</Name><Version>2.0</Version><FixSide><VerticalOffset>0.11</VerticalOffset><HorizontalOffset>-0.0004</HorizontalOffset></FixSide></TrolleyRecord><AlignmentRecord><CantBase>1.5</CantBase><ReferenceGauge>1.435</ReferenceGauge></AlignmentRecord><TrolleyOriRecord><FixSide>Left</FixSide><PrismSide>Left</PrismSide><HeightRefSide>Left</HeightRefSide><Chainage>Ascending</Chainage></TrolleyOriRecord>${points}</Fieldbook></JOBFile>`;
+function renderExplain() {
+  const name = state.selected, point = state.parsed?.points.find(p => p.name === name);
+  const rows = Object.fromEntries(state.rows.filter(r => r.name === name).map(r => [r.side, r]));
+  $('calc-card').hidden = !point || !rows.L;
+  if ($('calc-card').hidden) return;
+  $('calc-heading').textContent = t('ex.heading', {name});
+  $('calc-body').innerHTML = renderSteps(sectionSteps(point, rows.L), rows, {t, fmt, esc});
 }
 
 // ---------- events ----------
@@ -477,7 +478,7 @@ $('help-dialog').addEventListener('click', e => {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) e.target.close();
   }
 });
-$('demo-button').addEventListener('click', () => { clearReference(); loadXML(demoXML(), 'GEDO_demo.xml', true); });
+$('demo-button').addEventListener('click', () => { clearReference(); loadXML(demoXML({project: t('demo.project'), station: t('demo.station')}), 'GEDO_demo.xml', true); });
 for (const button of document.querySelectorAll('[data-lang]')) button.addEventListener('click', () => setLanguage(button.dataset.lang));
 
 applyStaticTranslations();

@@ -448,3 +448,147 @@ dialog::backdrop { background: rgb(8 13 23 / .55); backdrop-filter: blur(4px); }
 .cross-coords tbody tr { cursor: default; }
 .cross-coords tbody tr:hover { background: none; }
 .cross-coords-wrap { max-width: 100%; overflow-x: auto; border-radius: 10px; }
+
+/* ---------- link in the app bar ---------- */
+.appbar-link { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px; font-size: .84rem; font-weight: 600; color: var(--hero-ink-2); border: 1px solid var(--hero-line); white-space: nowrap; transition: background .15s, color .15s; }
+.appbar-link:hover { color: var(--hero-ink); background: rgb(255 255 255 / .07); }
+
+/* ---------- per-section calculation (converter + method page) ---------- */
+.calc-details > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 11px; font-weight: 600; font-size: .9rem; background: var(--surface-2); border: 1px solid var(--line); }
+.calc-details > summary::-webkit-details-marker { display: none; }
+.calc-details > summary::before { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .2s; }
+.calc-details[open] > summary::before { transform: rotate(45deg); }
+.calc-details[open] > summary { margin-bottom: 14px; }
+.calc-card .card-heading .caption { display: none; }
+.calc-steps { display: grid; gap: 16px; }
+.calc-step h4 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: .95rem; font-weight: 680; }
+.calc-num { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--ink); color: var(--surface); font: 700 .76rem/1 var(--mono); }
+.calc-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .84rem; }
+.calc-table th, .calc-table td { position: static; padding: 8px 12px; text-align: left; white-space: normal; vertical-align: top; border-bottom: 1px solid var(--line); background: none; text-transform: none; letter-spacing: 0; font: inherit; color: var(--ink); }
+.calc-table thead th { font: 600 .68rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
+.calc-table tbody th { font-weight: 600; width: 30%; color: var(--ink-2); padding-left: 14px !important; }
+.calc-table .calc-formula { font-family: var(--mono); font-size: .8rem; color: var(--ink-2); text-align: left !important; }
+.calc-table .calc-formula small { color: var(--muted); font-size: .74rem; }
+.calc-table .calc-value { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right !important; white-space: nowrap; font-weight: 600; padding-right: 14px !important; }
+.calc-table tbody tr:last-child > * { border-bottom: 0; }
+.calc-table tbody tr { cursor: default; }
+.calc-table tbody tr:hover { background: none; }
+.calc-table tr.calc-result > * { background: color-mix(in srgb, var(--rail-l) 8%, transparent); }
+.calc-table tr.calc-result > th { box-shadow: inset 3px 0 var(--rail-l); color: var(--ink); }
+.calc-table tr.calc-result.r > * { background: color-mix(in srgb, var(--rail-r) 9%, transparent); }
+.calc-table tr.calc-result.r > th { box-shadow: inset 3px 0 var(--rail-r); }
+.calc-table tr.calc-result.c > * { background: var(--rail-c-soft); }
+.calc-table tr.calc-result.c > th { box-shadow: inset 3px 0 var(--rail-c); }
+.calc-note { margin: 0 0 8px; font-size: .84rem; color: var(--ink-2); }
+.calc-gsi { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; background: var(--hero-bg); overflow-x: auto; }
+.calc-gsi code, .gsi-example { font: 500 .76rem/1.5 var(--mono); color: #cfe3f5; white-space: pre; }
+.calc-ok, .calc-bad { margin: 0; padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: .86rem; }
+.calc-ok { color: var(--ok); background: var(--ok-soft); }
+.calc-bad { color: var(--bad); background: var(--bad-soft); }
+
+/* ---------- method page ---------- */
+.doc-hero { padding: 40px 44px; border-radius: 24px; color: var(--hero-ink); box-shadow: var(--shadow-lg); background: radial-gradient(60% 90% at 90% 0%, rgb(245 165 36 / .15), transparent 60%), radial-gradient(50% 80% at 10% 100%, rgb(46 211 183 / .12), transparent 60%), var(--hero-bg); }
+.doc-hero h1 { margin-top: 14px; font-size: clamp(1.8rem, 3.2vw, 2.7rem); line-height: 1.1; letter-spacing: -.03em; font-weight: 750; }
+.doc-hero .lead { max-width: 75ch; }
+.doc-flow-title { margin-top: 26px; font: 600 .72rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--hero-ink-2); }
+.doc-flow { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.doc-flow li { position: relative; display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 12px; background: rgb(255 255 255 / .05); border: 1px solid var(--hero-line); font-size: .84rem; font-weight: 600; }
+.doc-flow li:not(:last-child)::after { content: "→"; position: absolute; right: -10px; top: 50%; transform: translate(50%, -50%); color: var(--accent); font-weight: 700; }
+.doc-flow li.l { border-color: rgb(46 211 183 / .45); }
+.doc-flow li.r { border-color: rgb(245 165 36 / .45); }
+.flow-num { font: 700 .72rem/1 var(--mono); color: var(--accent); }
+.doc-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 20px; align-items: start; }
+.doc-toc { position: sticky; top: 80px; padding: 18px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.doc-toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.doc-toc a { display: block; padding: 6px 8px; border-radius: 8px; font-size: .84rem; color: var(--ink-2); }
+.doc-toc a:hover { background: var(--surface-3); color: var(--ink); }
+.doc-body { display: grid; gap: 16px; min-width: 0; }
+.doc-section { scroll-margin-top: 80px; padding: 26px 28px; }
+.doc-section h2 { font-size: 1.25rem; letter-spacing: -.02em; margin-bottom: 12px; }
+.doc-section p, .doc-section li { font-size: .95rem; line-height: 1.7; color: var(--ink-2); }
+.doc-section p + p, .doc-section p + ul, .doc-section ul + p, .doc-section p + ol, .doc-section ol + p { margin-top: 10px; }
+.doc-section ul, .doc-section ol { padding-left: 22px; margin: 8px 0 0; }
+.doc-section li + li { margin-top: 6px; }
+.doc-section b { color: var(--ink); }
+.doc-section code { font: 500 .84em var(--mono); padding: 1px 6px; border-radius: 6px; background: var(--surface-3); color: var(--ink); }
+.doc-table-wrap { overflow-x: auto; }
+.doc-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: .88rem; }
+.doc-table th, .doc-table td { position: static; padding: 10px 12px; text-align: left; vertical-align: top; white-space: normal; border-bottom: 1px solid var(--line); background: none; text-transform: none; letter-spacing: 0; font: inherit; color: var(--ink-2); }
+.doc-table thead th { font: 600 .7rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); }
+.doc-table td:nth-child(2) { font: 700 1rem var(--mono); color: var(--ink); text-align: center; }
+.doc-table tr:last-child td { border-bottom: 0; }
+.doc-table tbody tr { cursor: default; }
+.doc-table tbody tr:hover { background: none; }
+.doc-table td:first-child { font: inherit; }
+.formula-block { display: grid; gap: 8px; margin: 16px 0; padding: 16px 18px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); overflow-x: auto; }
+.formula-block.key { border-left: 4px solid var(--rail-l); }
+.formula { font: 500 .95rem/1.6 var(--mono); color: var(--ink); white-space: nowrap; }
+.formula sub { font-size: .7em; }
+.doc-figures { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin: 16px 0; }
+.doc-figure { margin: 14px 0; padding: 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.doc-figures .doc-figure { margin: 0; }
+.doc-figure figcaption { margin-top: 8px; font-size: .8rem; color: var(--muted); text-align: center; }
+.doc-fig { width: 100%; height: auto; display: block; color: var(--ink-2); overflow: visible; }
+.fig-ground { stroke: var(--line-strong); stroke-dasharray: 4 6; }
+.fig-sleeper { stroke: var(--surface-3); stroke-width: 16; stroke-linecap: round; }
+.fig-plane { stroke: var(--ink-2); stroke-width: 1.4; }
+.fig-plane.thick { stroke: var(--rail-l); stroke-width: 4; stroke-linecap: round; }
+.fig-rail.l { fill: var(--rail-l); } .fig-rail.r { fill: var(--rail-r); }
+.fig-ref { stroke: var(--muted); stroke-dasharray: 3 5; }
+.fig-mast { stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+.fig-offset { stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
+.fig-angle { fill: none; stroke: var(--accent); stroke-width: 1.4; }
+.fig-prism { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+.fig-prism-x { stroke: var(--ink); stroke-width: 1.4; }
+.fig-point { stroke: var(--surface); stroke-width: 2; }
+.fig-point.l { fill: var(--rail-l); } .fig-point.c { fill: var(--rail-c); } .fig-point.r { fill: var(--rail-r); }
+.fig-dim { stroke: var(--accent); stroke-width: 1.3; fill: none; }
+.fig-ext { stroke: var(--line-strong); stroke-dasharray: 2 4; fill: none; }
+.fig-sym { font: italic 700 16px var(--font); fill: var(--ink); }
+.fig-sym.small { font-size: 13px; }
+.fig-label { font: 700 13px var(--mono); fill: var(--ink); }
+.fig-label.small { font-size: 11px; font-weight: 600; fill: var(--muted); }
+.fig-label.l { fill: var(--rail-l); } .fig-label.c { fill: var(--rail-c); } .fig-label.r { fill: var(--rail-r); }
+.fig-formula { font: 600 12px var(--mono); fill: var(--accent); }
+.fig-axes { stroke: var(--muted); stroke-width: 1.6; fill: none; color: var(--muted); }
+.fig-axes text { stroke: none; fill: var(--muted); font: italic 700 15px var(--font); }
+.fig-axes.strong { stroke: var(--ink); color: var(--ink); stroke-width: 2; }
+.fig-axes.strong text { fill: var(--ink); }
+.fig-curve { fill: none; stroke: var(--rail-c); stroke-width: 2; stroke-dasharray: 5 5; }
+.fig-win { fill: var(--surface); stroke: var(--rail-l); stroke-width: 2.4; }
+.fig-win.sel { fill: var(--accent); stroke: var(--surface); }
+.gsi-example { margin: 14px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--hero-bg); overflow-x: auto; }
+.example-title { margin: 18px 0 12px; font: 650 1rem var(--mono); }
+.doc-page .footer a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 1080px) {
+  .doc-layout { grid-template-columns: 1fr; }
+  .doc-toc { position: static; }
+  .doc-toc ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .doc-flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .doc-flow li:nth-child(3)::after { display: none; }
+  .doc-figures { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .appbar-link span { display: none; }
+  .appbar-link { padding: 7px; }
+  .doc-hero { padding: 28px 22px; border-radius: 20px; }
+  .doc-flow { grid-template-columns: 1fr 1fr; }
+  .doc-flow li::after { display: none; }
+  .doc-toc ol { grid-template-columns: 1fr; }
+  .doc-section { padding: 20px 18px; }
+  .doc-section p, .doc-section li { font-size: .9rem; }
+  .formula { font-size: .82rem; }
+  .calc-table { font-size: .78rem; }
+  .calc-table th, .calc-table td { padding: 7px 8px; }
+  .calc-table thead th:nth-child(2), .calc-table .calc-formula { display: none; }
+  .calc-table tbody th { width: auto; }
+}
+/* grid children must be allowed to shrink so long GSI lines and formulas scroll inside their boxes */
+.page > *, .doc-body > *, .calc-steps > *, .calc-step, .doc-section > * { min-width: 0; }
+@media (max-width: 1080px) { .doc-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .calc-table { table-layout: fixed; }
+  .calc-table tbody th { width: 38%; }
+  .calc-table .calc-value { white-space: normal; overflow-wrap: anywhere; }
+}

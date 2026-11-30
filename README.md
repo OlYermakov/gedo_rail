@@ -13,6 +13,7 @@ XML and CSV files are processed in browser memory: they are not sent to a server
 - Fixed point code **50** for all points: WI71 in every GSI block, `code` column in the CSV.
 - Optional comparison with a GEDO Office export, per-component differences and a QC CSV.
 - Interface in **German** (default), **English** and **Ukrainian**.
+- **Method page** (`dist/method.html`) that explains every step of the calculation with formulas, diagrams and a worked example computed live by the same code; in the converter every selected section can be opened as a step-by-step calculation with its own numbers.
 - Clean engineering design with automatic dark mode; the same colours mark the left rail, axis and right rail everywhere. Works on phones.
 
 ## Languages
@@ -38,6 +39,9 @@ Open http://localhost:3000. Node.js is not needed to run the app. The files must
 - `dist/index.html`, `dist/app.js` — interface.
 - `dist/i18n.js` — German, English and Ukrainian texts.
 - `dist/engine.js` — calculation, GSI-16 and CSV, comparison with GEDO Office.
+- `dist/method.html`, `dist/method.js`, `dist/docs.js` — method page and its texts.
+- `dist/explain.js` — step-by-step breakdown of one section (checked against the engine by `tests/explain.test.mjs`).
+- `dist/demo.js` — synthetic demo project.
 - `dist/style.css`, `dist/favicon.svg` — design: one set of colour tokens, automatic dark mode, no external fonts or services.
 - `tests/engine.test.mjs` — self-contained checks on synthetic data.
 - `tests/reference.test.mjs` — additional check against an external control data set.

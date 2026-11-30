@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync, writeFileSync, readdirSync} from 'node:fs';
 
 const DIST = new URL('../dist/', import.meta.url);
-const VERSIONED = /(\.\/(?:app|engine|i18n)\.js|\.\/(?:style|drafting)\.css|\.\/(?:favicon|instrument)\.svg)(?:\?v=[0-9a-f]*)?(?=['"])/g;
+const VERSIONED = /(\.\/(?:app|engine|i18n|docs|demo|explain|method)\.js|\.\/(?:style|drafting)\.css|\.\/(?:favicon|instrument)\.svg)(?:\?v=[0-9a-f]*)?(?=['"])/g;
 const files = readdirSync(DIST).filter(name => /\.(html|js|css|svg)$/.test(name)).sort();
 const read = name => readFileSync(new URL(name, DIST), 'utf8');
 const unstamped = text => text.replace(VERSIONED, '$1');

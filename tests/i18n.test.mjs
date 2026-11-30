@@ -34,19 +34,19 @@ test('every language has the same keys and the same placeholders', () => {
 test('no Russian text: Ukrainian has no Russian-only letters, other languages no Cyrillic', () => {
   for (const [key, text] of Object.entries(MESSAGES.uk)) assert.doesNotMatch(text, /[ыэъёЫЭЪЁ]/, key);
   for (const lang of ['en', 'de']) for (const [key, text] of Object.entries(MESSAGES[lang])) assert.doesNotMatch(text, /[Ѐ-ӿ]/, `${lang} ${key}`);
-  for (const file of ['../dist/index.html', '../dist/app.js', '../dist/engine.js', '../index.html', '../README.md', 'README.md']) {
+  for (const file of ['../dist/index.html', '../dist/method.html', '../dist/app.js', '../dist/method.js', '../dist/explain.js', '../dist/demo.js', '../dist/engine.js', '../index.html', '../README.md', 'README.md']) {
     // The Ukrainian language-switch label is the only Cyrillic allowed outside the dictionary.
     assert.doesNotMatch(read(file).replace(/УКР/g, ''), /[Ѐ-ӿ]/, file);
   }
 });
 
 test('every key used by the page and the app exists', () => {
-  const html = read('../dist/index.html'), app = read('../dist/app.js'), engine = read('../dist/engine.js');
+  const html = read('../dist/index.html') + read('../dist/method.html'), app = read('../dist/app.js') + read('../dist/method.js') + read('../dist/explain.js'), engine = read('../dist/engine.js');
   const used = new Set([
     ...[...html.matchAll(/data-i18n(?:-html)?="([\w.]+)"/g)].map(m => m[1]),
     ...[...html.matchAll(/data-i18n-attr="([^"]+)"/g)].flatMap(m => m[1].split(';').map(p => p.split(':')[1])),
     ...[...app.matchAll(/\b(?:t|msg)\('([\w.]+)'/g)].map(m => m[1]),
-    ...[...app.matchAll(/'((?:side|qc|details|notice|tbl|ref|upload)\.[\w]+)'/g)].map(m => m[1]),
+    ...[...app.matchAll(/'((?:side|qc|details|notice|tbl|ref|upload|ex|doc)\.[\w]+)'/g)].map(m => m[1]),
     ...[...engine.matchAll(/fail\('(\w+)'/g)].map(m => `err.${m[1]}`)
   ]);
   assert.ok(used.size > 100, `only ${used.size} keys found`);
