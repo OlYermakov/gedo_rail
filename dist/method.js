@@ -1,8 +1,8 @@
 /** Method page: translations, language switch and the live worked example. */
-import {parseXML, calculate, writeGSI} from './engine.js?v=ed88e83417';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=ed88e83417';
-import {demoXML} from './demo.js?v=ed88e83417';
-import {sectionSteps, renderSteps} from './explain.js?v=ed88e83417';
+import {parseXML, calculate, writeGSI} from './engine.js?v=487eb05c34';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=487eb05c34';
+import {demoXML} from './demo.js?v=487eb05c34';
+import {sectionSteps, renderSteps} from './explain.js?v=487eb05c34';
 
 const LANG_KEY = 'gedo-rail-lang';
 const EXAMPLE_SECTION = 'D105';

@@ -2,7 +2,7 @@
  * Pure module (no DOM access on import) so the calculation engine and the
  * Node.js tests can use it too. Keys ending in `Html` contain trusted markup.
  */
-import {DOCS} from './docs.js?v=ed88e83417';
+import {DOCS} from './docs.js?v=487eb05c34';
 export const LANGS = ['uk', 'en', 'de'];
 export const DEFAULT_LANG = 'de';
 const LOCALES = {uk: 'uk-UA', en: 'en-GB', de: 'de-DE'};
@@ -132,6 +132,7 @@ const uk = {
   'footer.right': 'Координати без трансформації',
   'help.heading': 'Про конвертер',
   'help.close': 'Закрити',
+  'help.method': 'Як розраховуються координати — методика',
   'help.bodyHtml': '<p>Застосунок обчислює координати внутрішніх граней обох рейок і середини колії з проєкту GEDO Rec. Для звичайної конвертації еталонний CSV не потрібен.</p><ol><li>Завантажте вихідний XML.</li><li>Перевірте розпізнані налаштування й геометрію.</li><li>За потреби додайте CSV з GEDO Office.</li><li>Виберіть точки й завантажте GSI-16.</li></ol><p>Налаштування еталонного експорту: <b>D = gemessene Spurweite / 2</b>, планова й висотна прив’язка — <b>Schieneninnenkante</b>.</p><p>Висоти беруться з вихідної системи проєкту. Вісь — середина координат і висот рейок. Навчальний приклад містить лише штучні дані.</p><p>Підтримуються GedoCE 2.0, метри й гони, конфігурація Left / Left / Left. Сегмент повинен містити щонайменше п’ять точок. Розрив зйомки — крок понад 3 м; непідтримувані дані зупиняють розрахунок.</p><p class="muted">Розрахунок виконується в пам’яті браузера. Після перезавантаження файли потрібно вибрати знову. Код усіх точок у GSI та CSV — 50. Імпорт у CAPLAN потрібно перевірити окремо.</p>',
   'details.project': 'Проєкт',
   'details.line': 'Лінія',
@@ -341,6 +342,7 @@ const en = {
   'footer.right': 'Coordinates without transformation',
   'help.heading': 'About the converter',
   'help.close': 'Close',
+  'help.method': 'How the coordinates are calculated — method',
   'help.bodyHtml': '<p>The app computes coordinates of the inner edges of both rails and of the track centre from a GEDO Rec project. A reference CSV is not needed for a normal conversion.</p><ol><li>Load the source XML.</li><li>Check the detected settings and geometry.</li><li>Optionally add a CSV from GEDO Office.</li><li>Choose the points and download GSI-16.</li></ol><p>Reference export settings: <b>D = gemessene Spurweite / 2</b>, plan and height reference — <b>Schieneninnenkante</b>.</p><p>Heights are taken from the project’s original system. The axis is the midpoint of the rail coordinates and heights. The demo example contains synthetic data only.</p><p>Supported: GedoCE 2.0, metres and gons, Left / Left / Left configuration. A segment must contain at least five points. A survey gap is a step of more than 3 m; unsupported data stops the calculation.</p><p class="muted">The calculation runs in browser memory. After a reload the files have to be chosen again. All points in GSI and CSV use code 50. Import into CAPLAN must be checked separately.</p>',
   'details.project': 'Project',
   'details.line': 'Line',
@@ -550,6 +552,7 @@ const de = {
   'footer.right': 'Koordinaten ohne Transformation',
   'help.heading': 'Über den Konverter',
   'help.close': 'Schließen',
+  'help.method': 'So werden die Koordinaten berechnet – Methodik',
   'help.bodyHtml': '<p>Die Anwendung berechnet aus einem GEDO-Rec-Projekt die Koordinaten der Innenkanten beider Schienen und der Gleismitte. Für eine normale Konvertierung wird keine Referenz-CSV benötigt.</p><ol><li>Quell-XML laden.</li><li>Erkannte Einstellungen und Geometrie prüfen.</li><li>Bei Bedarf eine CSV aus GEDO Office hinzufügen.</li><li>Punkte auswählen und GSI-16 herunterladen.</li></ol><p>Einstellungen des Referenzexports: <b>D = gemessene Spurweite / 2</b>, Lage- und Höhenbezug — <b>Schieneninnenkante</b>.</p><p>Die Höhen stammen aus dem ursprünglichen System des Projekts. Die Achse ist die Mitte der Schienenkoordinaten und -höhen. Das Beispiel enthält nur künstliche Daten.</p><p>Unterstützt werden GedoCE 2.0, Meter und Gon sowie die Konfiguration Left / Left / Left. Ein Segment muss mindestens fünf Punkte enthalten. Eine Aufnahmelücke ist ein Schritt von mehr als 3 m; nicht unterstützte Daten brechen die Berechnung ab.</p><p class="muted">Die Berechnung erfolgt im Arbeitsspeicher des Browsers. Nach dem Neuladen müssen die Dateien erneut gewählt werden. Alle Punkte in GSI und CSV haben den Code 50. Der Import in CAPLAN muss separat geprüft werden.</p>',
   'details.project': 'Projekt',
   'details.line': 'Linie',
