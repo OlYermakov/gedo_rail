@@ -13,7 +13,7 @@ XML and CSV files are processed in browser memory: they are not sent to a server
 - Fixed point code **50** for all points: WI71 in every GSI block, `code` column in the CSV.
 - Optional comparison with a GEDO Office export, per-component differences and a QC CSV.
 - Interface in **German** (default), **English** and **Ukrainian**.
-- Light engineering design, works on small screens.
+- Clean engineering design with automatic dark mode; the same colours mark the left rail, axis and right rail everywhere. Works on phones.
 
 ## Languages
 
@@ -38,9 +38,10 @@ Open http://localhost:3000. Node.js is not needed to run the app. The files must
 - `dist/index.html`, `dist/app.js` — interface.
 - `dist/i18n.js` — German, English and Ukrainian texts.
 - `dist/engine.js` — calculation, GSI-16 and CSV, comparison with GEDO Office.
-- `dist/style.css`, `dist/drafting.css`, `dist/instrument.svg`, `dist/favicon.svg` — design.
+- `dist/style.css`, `dist/favicon.svg` — design: one set of colour tokens, automatic dark mode, no external fonts or services.
 - `tests/engine.test.mjs` — self-contained checks on synthetic data.
 - `tests/reference.test.mjs` — additional check against an external control data set.
+- `scripts/stamp.mjs` — puts a content hash into asset URLs (`npm run stamp`) so browsers never mix cached old and new files.
 
 The repository contains no source survey projects, working coordinates, hosting access settings or credentials.
 

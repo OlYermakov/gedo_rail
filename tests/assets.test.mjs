@@ -9,7 +9,7 @@ test('every local asset reference carries the current version (run `npm run stam
   assert.deepEqual(staleFiles(), []);
   const version = computeVersion();
   const html = read('../dist/index.html'), app = read('../dist/app.js'), engine = read('../dist/engine.js');
-  for (const ref of ['./style.css', './drafting.css', './app.js', './favicon.svg', './instrument.svg']) assert.ok(html.includes(`${ref}?v=${version}`), ref);
+  for (const ref of ['./style.css', './app.js', './favicon.svg']) assert.ok(html.includes(`${ref}?v=${version}`), ref);
   for (const ref of ['./engine.js', './i18n.js']) assert.ok(app.includes(`'${ref}?v=${version}'`), ref);
   assert.ok(engine.includes(`'./i18n.js?v=${version}'`));
   // No unversioned local imports remain.

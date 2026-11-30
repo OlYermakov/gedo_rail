@@ -1,5 +1,5 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=dd9718be5f';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=dd9718be5f';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=fe8b1c1029';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=fe8b1c1029';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -41,7 +41,7 @@ function setLanguage(next) {
 // ---------- state ----------
 const state = {
   parsed: null, rows: [], breaks: [], reference: null, qc: null, filename: '', referenceName: '',
-  page: 0, selected: null, revision: 0, refRevision: 0, plot: [],
+  page: 0, selected: null, hover: null, revision: 0, refRevision: 0, plot: [],
   notice: null,            // {parts: [message], type}
   upload: null,            // {title: message, subtitle: message} while not showing a parsed project
   refStatus: msg('ref.optional')
@@ -91,7 +91,7 @@ function updateExports() {
 
 function reset() {
   if (state.reference) setRefStatus(msg('ref.waiting', {name: state.referenceName}));
-  Object.assign(state, {parsed: null, rows: [], breaks: [], qc: null, page: 0, selected: null, plot: []});
+  Object.assign(state, {parsed: null, rows: [], breaks: [], qc: null, page: 0, selected: null, hover: null, plot: []});
   render();
 }
 
@@ -261,10 +261,12 @@ function renderCross() {
   $('section-gauge').textContent = r.length ? `${fmt(r[0].gauge_mm, 1)} ${mm}` : '—';
   const dh = r.length ? (r[2].H - r[0].H) * 1000 : 0;
   $('section-dh').textContent = r.length ? `${dh > 0 ? '+' : ''}${fmt(dh, 1)} ${mm}` : '—';
-  const shift = Math.max(-30, Math.min(30, dh * 0.22)), yL = 70 + shift / 2, yR = 70 - shift / 2;
-  $('cross-line').setAttribute('d', `M48 ${yL}L252 ${yR}`);
-  $('cross-left').setAttribute('cy', yL); $('cross-right').setAttribute('cy', yR);
+  // Real tilt exaggerated 4x so a few millimetres of cant are visible; clamped to ±10°.
+  const angle = Math.max(-10, Math.min(10, Math.atan2(dh, r.length ? r[0].gauge_mm : 1435) * 180 / Math.PI * 4));
+  $('cross-rig').style.transform = `rotate(${-angle}deg)`;
 }
+
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 function drawPlan() {
   const canvas = $('plan'), rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -272,36 +274,58 @@ function drawPlan() {
   const ctx = canvas.getContext('2d'); ctx.scale(dpr, dpr);
   const w = rect.width, h = rect.height; state.plot = [];
   if (!state.rows.length) return;
+  const colors = {L: cssVar('--rail-l'), C: cssVar('--rail-c'), R: cssVar('--rail-r')};
+  const ink = cssVar('--ink'), muted = cssVar('--muted'), surface = cssVar('--surface'), accent = cssVar('--accent');
+  const mono = `500 11px ${cssVar('--mono')}`;
   const rows = state.rows, Es = rows.map(r => r.E), Ns = rows.map(r => r.N);
   const minE = Math.min(...Es), maxE = Math.max(...Es), minN = Math.min(...Ns), maxN = Math.max(...Ns);
-  const scale = Math.min((w - 100) / Math.max(maxE - minE, 0.1), (h - 85) / Math.max(maxN - minN, 0.1));
-  const midE = (minE + maxE) / 2, midN = (minN + maxN) / 2, xy = r => [w / 2 + (r.E - midE) * scale, h / 2 - (r.N - midN) * scale - 5];
-  for (const [side, color] of [['L', '#465c62'], ['C', '#7a898c'], ['R', '#b5822f']]) {
-    ctx.strokeStyle = color; ctx.lineWidth = side === 'C' ? 1 : 1.8; ctx.setLineDash(side === 'C' ? [3, 4] : []);
-    ctx.beginPath(); let prev = null;
-    for (const r of rows.filter(row => row.side === side)) {
-      const [x, y] = xy(r);
-      if (!prev || prev.segment !== r.segment) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      prev = r;
+  const scale = Math.min((w - 110) / Math.max(maxE - minE, 0.1), (h - 100) / Math.max(maxN - minN, 0.1));
+  const midE = (minE + maxE) / 2, midN = (minN + maxN) / 2, xy = r => [w / 2 + (r.E - midE) * scale, h / 2 - (r.N - midN) * scale - 4];
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const side of ['L', 'R', 'C']) {
+    const pts = rows.filter(row => row.side === side);
+    const path = () => { ctx.beginPath(); let prev = null; for (const r of pts) { const [x, y] = xy(r); if (!prev || prev.segment !== r.segment) ctx.moveTo(x, y); else ctx.lineTo(x, y); prev = r; } };
+    if (side !== 'C') { // soft glow under each rail
+      path(); ctx.strokeStyle = colors[side]; ctx.globalAlpha = .18; ctx.lineWidth = 8; ctx.stroke(); ctx.globalAlpha = 1;
     }
-    ctx.stroke(); ctx.setLineDash([]);
+    path(); ctx.strokeStyle = colors[side]; ctx.lineWidth = side === 'C' ? 1.2 : 2.4; ctx.setLineDash(side === 'C' ? [4, 5] : []); ctx.stroke(); ctx.setLineDash([]);
   }
   const centers = rows.filter(r => r.side === 'C');
+  const label = (text, x, y, color) => {
+    ctx.font = mono; const tw = ctx.measureText(text).width, bw = tw + 14, bh = 22;
+    const bx = Math.min(Math.max(x + 10, 6), w - bw - 6), by = Math.min(Math.max(y - bh - 8, 6), h - bh - 6);
+    ctx.fillStyle = surface; ctx.strokeStyle = color; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 6) : ctx.rect(bx, by, bw, bh); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = ink; ctx.fillText(text, bx + 7, by + 15);
+  };
   for (let i = 0; i < centers.length; i++) {
     const r = centers[i], [x, y] = xy(r); state.plot.push({x, y, name: r.name});
-    if (i === 0 || i === centers.length - 1) { ctx.font = '12px system-ui'; ctx.fillStyle = '#59686c'; ctx.fillText(r.name, x + 8, y - 10); }
-    if (r.name === state.selected) {
-      ctx.fillStyle = '#b5822f'; ctx.strokeStyle = '#f5f6f4'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (i === 0 || i === centers.length - 1) {
+      ctx.fillStyle = muted; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.font = mono; ctx.fillText(r.name, x + 8, y + 14);
     }
   }
-  ctx.strokeStyle = '#7a898c'; ctx.lineWidth = 1; ctx.beginPath();
-  ctx.moveTo(w - 26, 40); ctx.lineTo(w - 26, 18); ctx.moveTo(w - 30, 24); ctx.lineTo(w - 26, 18); ctx.lineTo(w - 22, 24); ctx.stroke();
-  ctx.font = '12px system-ui'; ctx.fillStyle = '#59686c'; ctx.fillText('N', w - 30, 13);
-  const desired = 75 / scale, power = 10 ** Math.floor(Math.log10(desired)), bar = [1, 2, 5, 10].map(x => x * power).find(x => x >= desired) || power * 10;
-  ctx.beginPath(); ctx.moveTo(25, h - 30); ctx.lineTo(25 + bar * scale, h - 30);
-  ctx.moveTo(25, h - 33); ctx.lineTo(25, h - 27); ctx.moveTo(25 + bar * scale, h - 33); ctx.lineTo(25 + bar * scale, h - 27); ctx.stroke();
-  ctx.fillText(`${fmt(bar, bar < 1 ? 1 : 0)} ${t('unit.m')}`, 25, h - 38);
+  const mark = (name, strong) => {
+    const p = state.plot.find(q => q.name === name); if (!p) return;
+    if (strong) { ctx.fillStyle = accent; ctx.globalAlpha = .22; ctx.beginPath(); ctx.arc(p.x, p.y, 13, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.fillStyle = strong ? accent : surface; ctx.strokeStyle = strong ? surface : accent; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(p.x, p.y, strong ? 6 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    label(name, p.x, p.y, strong ? accent : muted);
+  };
+  if (state.hover && state.hover !== state.selected) mark(state.hover, false);
+  if (state.selected) mark(state.selected, true);
+  // north arrow
+  ctx.strokeStyle = muted; ctx.fillStyle = muted; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(w - 24, 46); ctx.lineTo(w - 24, 22); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(w - 24, 16); ctx.lineTo(w - 29, 26); ctx.lineTo(w - 19, 26); ctx.closePath(); ctx.fill();
+  ctx.font = `600 11px ${cssVar('--mono')}`; ctx.fillText('N', w - 28, 60);
+  // scale bar
+  const desired = 80 / scale, power = 10 ** Math.floor(Math.log10(desired)), bar = [1, 2, 5, 10].map(x => x * power).find(x => x >= desired) || power * 10;
+  const bx = w - 24 - bar * scale, by = h - 22;
+  ctx.lineWidth = 3; ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + bar * scale / 2, by); ctx.stroke();
+  ctx.strokeStyle = muted; ctx.beginPath(); ctx.moveTo(bx + bar * scale / 2, by); ctx.lineTo(bx + bar * scale, by); ctx.stroke();
+  ctx.fillStyle = muted; ctx.font = mono; const txt = `${fmt(bar, bar < 1 ? 1 : 0)} ${t('unit.m')}`;
+  ctx.fillText(txt, bx + bar * scale - ctx.measureText(txt).width, by - 8);
 }
 
 function demoXML() {
@@ -338,13 +362,17 @@ $('coordinates-body').addEventListener('click', e => { const tr = e.target.close
 $('coordinates-body').addEventListener('keydown', e => {
   if (['Enter', ' '].includes(e.key)) { const tr = e.target.closest('[data-section]'); if (tr) { e.preventDefault(); selectSection(tr.dataset.section); } }
 });
-$('plan').addEventListener('click', e => {
+function nearestSection(e) {
   const r = $('plan').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   let best = null, dist = Infinity;
   for (const p of state.plot) { const d = Math.hypot(p.x - x, p.y - y); if (d < dist) { best = p; dist = d; } }
-  if (best && dist < 35) selectSection(best.name);
-});
+  return best && dist < 35 ? best.name : null;
+}
+$('plan').addEventListener('click', e => { const name = nearestSection(e); if (name) selectSection(name); });
+$('plan').addEventListener('mousemove', e => { const name = nearestSection(e); if (name !== state.hover) { state.hover = name; $('plan').style.cursor = name ? 'pointer' : 'crosshair'; drawPlan(); } });
+$('plan').addEventListener('mouseleave', () => { if (state.hover) { state.hover = null; drawPlan(); } });
 window.addEventListener('resize', () => requestAnimationFrame(drawPlan));
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => requestAnimationFrame(drawPlan));
 $('help-button').addEventListener('click', () => $('help-dialog').showModal());
 $('close-help').addEventListener('click', () => $('help-dialog').close());
 $('help-dialog').addEventListener('click', e => {
