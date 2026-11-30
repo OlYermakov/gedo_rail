@@ -1,7 +1,7 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=487eb05c34';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=487eb05c34';
-import {demoXML} from './demo.js?v=487eb05c34';
-import {sectionSteps, renderSteps} from './explain.js?v=487eb05c34';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=89bdc3a263';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=89bdc3a263';
+import {demoXML} from './demo.js?v=89bdc3a263';
+import {sectionSteps, renderSteps} from './explain.js?v=89bdc3a263';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));

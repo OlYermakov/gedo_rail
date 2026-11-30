@@ -2,7 +2,7 @@
  * Pure module (no DOM access on import) so the calculation engine and the
  * Node.js tests can use it too. Keys ending in `Html` contain trusted markup.
  */
-import {DOCS} from './docs.js?v=487eb05c34';
+import {DOCS} from './docs.js?v=89bdc3a263';
 export const LANGS = ['uk', 'en', 'de'];
 export const DEFAULT_LANG = 'de';
 const LOCALES = {uk: 'uk-UA', en: 'en-GB', de: 'de-DE'};
