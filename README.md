@@ -2,7 +2,7 @@
 
 A web app that computes coordinates of the inner edges of both rails and of the geometric track axis from a GEDO Rec project.
 
-**App:** [gedo-rail-converter.lonesinner.chatgpt.site](https://gedo-rail-converter.lonesinner.chatgpt.site/)
+**App:** [olyermakov.github.io/gedo_rail](https://olyermakov.github.io/gedo_rail/) — published by GitHub Pages from `main`, so every change on `main` goes live automatically.
 
 XML and CSV files are processed in browser memory: they are not sent to a server, are not kept after a reload and need no external services. The demo example contains synthetic data only.
 
