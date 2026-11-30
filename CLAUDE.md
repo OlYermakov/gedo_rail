@@ -1,0 +1,6 @@
+# Working agreement
+
+- **Always publish changes right away.** After a change passes the tests, commit it and bring it to `main` (fast-forward from the working branch) so GitHub Pages serves the updated app without waiting for a separate request.
+- Before publishing run `npm test`. When the external control package is available, also run `GEDO_FIXTURE_DIR=/path/to/gedo_transfer npm run test:reference`.
+- Interface languages: German (default), English, Ukrainian. No Russian text anywhere. All texts live in `dist/i18n.js`; `tests/i18n.test.mjs` enforces this.
+- Do not change the calculation method in `dist/engine.js` unless it is shown to be more accurate against known geometry, not merely closer to GEDO Office.
