@@ -1,7 +1,7 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=89bdc3a263';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=89bdc3a263';
-import {demoXML} from './demo.js?v=89bdc3a263';
-import {sectionSteps, renderSteps} from './explain.js?v=89bdc3a263';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=061d7463dc';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=061d7463dc';
+import {demoXML} from './demo.js?v=061d7463dc';
+import {sectionSteps, renderSteps} from './explain.js?v=061d7463dc';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -483,3 +483,6 @@ for (const button of document.querySelectorAll('[data-lang]')) button.addEventLi
 
 applyStaticTranslations();
 render(); renderReferenceLabel();
+
+// Offline support and installation as an app (Windows, Android). Silently skipped where unsupported.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

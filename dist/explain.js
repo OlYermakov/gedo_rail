@@ -3,7 +3,7 @@
  * intermediate values; tests/explain.test.mjs checks that it reproduces the
  * engine's L, C and R exactly. `renderSteps` turns them into HTML.
  */
-import {writeGSI, millimeters} from './engine.js?v=89bdc3a263';
+import {writeGSI, millimeters} from './engine.js?v=061d7463dc';
 
 export function sectionSteps(point, rowL) {
   const [PE, PN, PH] = point.p, theta = point.theta, {h, d, gauge: g, base: b} = point;

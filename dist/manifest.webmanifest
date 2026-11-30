@@ -1,14 +1,31 @@
 {
+  "id": "./",
   "name": "GEDO Rail — XML → GSI-16",
   "short_name": "GEDO Rail",
+  "description": "GEDO Rec XML → Leica GSI-16: rail coordinates, computed locally.",
   "start_url": "./",
   "scope": "./",
-  "display": "browser",
+  "display": "minimal-ui",
   "background_color": "#0b1220",
   "theme_color": "#0b1220",
   "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

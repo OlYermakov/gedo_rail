@@ -16,6 +16,14 @@ XML and CSV files are processed in browser memory: they are not sent to a server
 - **Method page** (`dist/method.html`) that explains every step of the calculation with formulas, diagrams and a worked example computed live by the same code; in the converter every selected section can be opened as a step-by-step calculation with its own numbers.
 - Clean engineering design with automatic dark mode; the same colours mark the left rail, axis and right rail everywhere. Works on phones.
 
+## Install as an app
+
+- **Windows / macOS (Edge or Chrome):** open the app and click the install icon in the address bar (Edge: *Apps → Install this site as an app*). GEDO Rail then has its own window, a Start-menu / taskbar entry and the GEDO Rail icon.
+- **Android (Chrome):** menu → *Install app* / *Add to home screen*.
+- **iPhone / iPad (Safari):** *Share → Add to Home Screen*. The icon opens the app in Safari, where saving GSI/CSV files works reliably.
+
+A small service worker (`dist/sw.js`) keeps the last loaded version available offline. It is network first: when online the newest files are always used.
+
 ## Languages
 
 The interface opens in German. Use the **УКР / EN / DE** switch in the top bar; the choice is remembered in the browser. A language can also be set by link: `?lang=de`, `?lang=en` or `?lang=uk`.

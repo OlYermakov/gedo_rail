@@ -33,3 +33,14 @@ test('home-screen icons: linked on every page, right size, no transparency (iOS 
     assert.deepEqual([info.w, info.h], [w, h], icon.src);
   }
 });
+
+test('installable as an app: own window on desktop/Android, offline service worker on every page', () => {
+  const manifest = JSON.parse(read('../dist/manifest.webmanifest'));
+  // minimal-ui: own window on Windows/Android; iOS does not support it and keeps Safari (downloads work there).
+  assert.equal(manifest.display, 'minimal-ui');
+  assert.equal(manifest.start_url, './');
+  for (const script of ['../dist/app.js', '../dist/method.js']) assert.match(read(script), /navigator\.serviceWorker\.register\('\.\/sw\.js'\)/, script);
+  const sw = read('../dist/sw.js');
+  assert.match(sw, /fetch\(request\)\.then/); // network first: updates arrive immediately
+  assert.match(sw, /caches\.match/);         // cache only as offline fallback
+});

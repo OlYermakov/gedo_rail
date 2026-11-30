@@ -1,8 +1,8 @@
 /** Method page: translations, language switch and the live worked example. */
-import {parseXML, calculate, writeGSI} from './engine.js?v=89bdc3a263';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=89bdc3a263';
-import {demoXML} from './demo.js?v=89bdc3a263';
-import {sectionSteps, renderSteps} from './explain.js?v=89bdc3a263';
+import {parseXML, calculate, writeGSI} from './engine.js?v=061d7463dc';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=061d7463dc';
+import {demoXML} from './demo.js?v=061d7463dc';
+import {sectionSteps, renderSteps} from './explain.js?v=061d7463dc';
 
 const LANG_KEY = 'gedo-rail-lang';
 const EXAMPLE_SECTION = 'D105';
@@ -48,3 +48,6 @@ for (const link of document.querySelectorAll('a[href="./"]')) link.addEventListe
 
 applyStaticTranslations();
 renderExample();
+
+// Offline support and installation as an app (Windows, Android). Silently skipped where unsupported.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
