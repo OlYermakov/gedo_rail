@@ -1,9 +1,10 @@
 /** GEDO Rec XML -> rail coordinates. RECONSTRUCTED 1.0 browser port.
  * Preserves the independently supplied Python model, including its first-order
- * grade correction. Only GedoCE_2.0 with Left/Left/Left has reference coverage.
+ * grade correction. GedoCE_2.0 with FixSide = PrismSide (Left or Right) and
+ * HeightRefSide Left or Right is covered by GEDO Office reference exports.
  * No network or storage access. All distances are metres unless labelled mm.
  */
-import {translate} from './i18n.js?v=061d7463dc';
+import {translate} from './i18n.js?v=0b326825c8';
 export const ENGINE_VERSION = 'RECONSTRUCTED 1.0 · browser 1.0';
 export const POINT_CODE = '50';
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -39,6 +40,8 @@ function checkTextSize(text) {
   if (typeof text !== 'string' || !text.trim()) fail('emptyFile');
   if (new TextEncoder().encode(text).length > MAX_FILE_BYTES) fail('fileTooLarge');
 }
+/** Cant as GEDO Office reports it: height of the other rail above the height-reference rail, from the cant base. */
+const cantOf = p => p.refSign * p.base * Math.sin(p.fixSign * p.theta);
 export function parseXML(text) {
   checkTextSize(text);
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) fail('dtd');
@@ -66,7 +69,12 @@ export function parseXML(text) {
     if (required(u, 'Distance') !== 'Metres' || required(u, 'Angles') !== 'Gons') fail('units');
     if (required(tr, 'Name') !== 'GedoCE_2.0' || required(tr, 'Version') !== '2.0') fail('trolley');
     const orientation = ['FixSide', 'PrismSide', 'HeightRefSide', 'Chainage'].map(k => required(ori, k));
-    if (orientation.slice(0, 3).some(v => v !== 'Left') || !['Ascending', 'Descending'].includes(orientation[3])) fail('orientation', {name, orientation: orientation.join(' / ')});
+    // Verified against GEDO Office: prism on the fixed side (Left/Left or Right/Right), height reference on either side.
+    const sides = ['Left', 'Right'];
+    if (!sides.includes(orientation[0]) || orientation[1] !== orientation[0] || !sides.includes(orientation[2]) || !['Ascending', 'Descending'].includes(orientation[3])) fail('orientation', {name, orientation: orientation.join(' / ')});
+    // fixSign: +1 trolley fixed side left, -1 right (the trolley is turned round, its inclination sensor reads the opposite sign).
+    // refSign: +1 heights referenced to the left rail, -1 to the right rail (only changes the sign of the reported cant).
+    const fixSign = orientation[0] === 'Left' ? 1 : -1, refSign = orientation[2] === 'Left' ? 1 : -1;
     const h = num(tr, 'FixSide/VerticalOffset') + num(tar, 'TargetHeight'), d = num(tr, 'FixSide/HorizontalOffset');
     const gauge = num(element, 'SensorValues/Gauge'), theta = num(element, 'SensorValues/Inclination') * Math.PI / 200;
     const chain = num(element, 'SensorValues/TrueChainage'), base = num(al, 'CantBase'), nominal = num(al, 'ReferenceGauge');
@@ -81,7 +89,7 @@ export function parseXML(text) {
     const check = [Math.sin(az) * Math.sin(zen), Math.cos(az) * Math.sin(zen), Math.cos(zen)].map((v, i) => origin[i] + dist * v);
     const line = required(element, 'LineName'), station = required(st, 'Name');
     const context = JSON.stringify([line, st.getAttribute('ID') || null, tr.getAttribute('ID') || null, h, d, base, nominal, orientation, prismConstant, required(tar, 'TargetType')]);
-    points.push({name, line, p, gauge, theta, chain, h, d, base, nominal, orientation, station, context, raw_residual: check.map((v, i) => (v - p[i]) * 1000)});
+    points.push({name, line, p, gauge, theta, chain, h, d, base, nominal, orientation, fixSign, refSign, station, context, raw_residual: check.map((v, i) => (v - p[i]) * 1000)});
     if (points.length > MAX_POINTS) fail('tooManySections', {max: MAX_POINTS});
   }
   if (!points.length) fail('noValidPoints');
@@ -93,8 +101,8 @@ export function parseXML(text) {
     orientation: points[0].orientation, line: points[0].line, station: points[0].station,
     chainageStart: points[0].chain, chainageEnd: points.at(-1).chain,
     gaugeMin: Math.min(...points.map(p => p.gauge)) * 1000, gaugeMax: Math.max(...points.map(p => p.gauge)) * 1000,
-    cantMin: Math.min(...points.map(p => p.base * Math.sin(p.theta))) * 1000,
-    cantMax: Math.max(...points.map(p => p.base * Math.sin(p.theta))) * 1000
+    cantMin: Math.min(...points.map(cantOf)) * 1000,
+    cantMax: Math.max(...points.map(cantOf)) * 1000
   }};
 }
 export function segments(points, maxGap = 3, minStep = 0.001) {
@@ -107,9 +115,11 @@ export function segments(points, maxGap = 3, minStep = 0.001) {
     const sign = q.orientation[3] === 'Ascending' ? 1 : -1;
     let reason = null;
     if (q.context !== prev.context) reason = 'configuration/station/line changed';
-    else if (step < minStep || Math.abs(ds) < minStep) fail('tooClose', {a: prev.name, b: q.name});
+    // A duplicate is decided by position. Real GEDO Rec files contain sections where the trolley moved but
+    // TrueChainage did not update (same value as before); those are valid and must not stop the calculation.
+    else if (step < minStep) fail('tooClose', {a: prev.name, b: q.name});
     else if (step > maxGap || Math.abs(ds) > maxGap) reason = 'gap';
-    else if (ds * sign <= 0) reason = 'chainage reversal';
+    else if (ds * sign < -minStep) reason = 'chainage reversal';
     if (reason) { runs.push(run); breaks.push([prev.name, q.name, reason]); run = []; }
     run.push(q);
   }
@@ -143,34 +153,93 @@ function leastSquares(A, V) {
   }
   return result;
 }
+/** Sections closer than this (horizontally) are not used as separate nodes for the direction estimate. */
+export const MIN_DIRECTION_SPACING = 0.25;
+/** A prism on a trolley that stands on the rails cannot leave the line of its neighbours by this much. */
+export const OUTLIER_LIMIT = 0.10;
+/** Removes gross outliers (prism not on the track) one at a time, worst first. Each section is compared with
+ * the straight line through its nearest usable neighbours within maxGap (same configuration): the previous
+ * and next one, or two on one side at the ends. Neighbours closer than MIN_DIRECTION_SPACING to the section
+ * or to each other are skipped. Returns [name, across_m, vertical_m] for every removed section. */
+export function implausible(points, maxGap = 3) {
+  const keep = points.slice(), removed = [];
+  const dist = (a, b) => Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
+  const deviation = (q, a, b) => {
+    const dx = b.p[0] - a.p[0], dy = b.p[1] - a.p[1], len = Math.hypot(dx, dy);
+    const ex = q.p[0] - a.p[0], ey = q.p[1] - a.p[1], along = (ex * dx + ey * dy) / len;
+    return {across: (ex * dy - ey * dx) / len, vertical: q.p[2] - (a.p[2] + (b.p[2] - a.p[2]) * along / len)};
+  };
+  for (;;) {
+    let worst = null;
+    keep.forEach((q, i) => {
+      const side = step => {
+        const found = [];
+        for (let j = i + step; j >= 0 && j < keep.length && found.length < 2; j += step) {
+          const c = keep[j];
+          if (c.context !== q.context || dist(c, q) > maxGap) break;
+          if (dist(c, q) >= MIN_DIRECTION_SPACING && (!found.length || dist(c, found[found.length - 1]) >= MIN_DIRECTION_SPACING)) found.push(c);
+        }
+        return found;
+      };
+      const prev = side(-1), next = side(1);
+      const pair = prev.length && next.length ? [prev[0], next[0]] : next.length === 2 ? next : prev.length === 2 ? [prev[1], prev[0]] : null;
+      if (!pair) return;
+      const dev = deviation(q, pair[0], pair[1]), size = Math.max(Math.abs(dev.across), Math.abs(dev.vertical));
+      if (size > OUTLIER_LIMIT && (!worst || size > worst.size)) worst = {i, size, ...dev};
+    });
+    if (!worst) break;
+    removed.push([keep[worst.i].name, worst.across, worst.vertical]);
+    keep.splice(worst.i, 1);
+  }
+  return {keep, removed};
+}
+
 export function calculate(points, maxGap = 3) {
-  const {runs, breaks} = segments(points, maxGap), rows = [];
+  const {keep, removed: outliers} = implausible(points, maxGap);
+  if (!keep.length) fail('noPoints');
+  const {runs, breaks} = segments(keep, maxGap), rows = [], merged = [];
   runs.forEach((run, segmentIndex) => {
-    if (run.length < 5) fail('shortSegment', {segment: segmentIndex + 1, count: run.length});
-    const s = [0];
-    for (let i = 1; i < run.length; i++) s.push(s[i - 1] + Math.hypot(run[i].p[0] - run[i - 1].p[0], run[i].p[1] - run[i - 1].p[1]));
+    // Direction nodes: a re-measurement a few centimetres from the previous section (even slightly behind it)
+    // would bend the fitted curve; it replaces that section as a node, the later measurement wins.
+    // Every section still gets coordinates from its own prism position. With normal spacing nodes = sections.
+    const nodes = [], nodeOf = [];
+    run.forEach((q, i) => {
+      const last = nodes.length ? run[nodes[nodes.length - 1]] : null;
+      const gap = last ? Math.hypot(q.p[0] - last.p[0], q.p[1] - last.p[1]) : Infinity;
+      if (gap < MIN_DIRECTION_SPACING) { merged.push([last.name, q.name, gap]); nodes[nodes.length - 1] = i; }
+      else nodes.push(i);
+      nodeOf[i] = nodes.length - 1;
+    });
+    if (nodes.length < 5) fail('shortSegment', {segment: segmentIndex + 1, count: nodes.length});
+    const node = k => run[nodes[k]], s = [0];
+    for (let k = 1; k < nodes.length; k++) s.push(s[k - 1] + Math.hypot(node(k).p[0] - node(k - 1).p[0], node(k).p[1] - node(k - 1).p[1]));
     for (let i = 0; i < run.length; i++) {
-      const q = run[i], j = Math.min(Math.max(i - 2, 0), run.length - 5), window = run.slice(j, j + 5);
-      const u = s.slice(j, j + 5).map(value => value - s[i]);
+      const q = run[i], at = nodeOf[i], o = node(at), j = Math.min(Math.max(at - 2, 0), nodes.length - 5);
+      const window = nodes.slice(j, j + 5).map(k => run[k]);
+      const u = s.slice(j, j + 5).map(value => value - s[at]);
       const A = u.map(value => [1, value, value * value, value * value * value]);
-      const V = window.map(p => p.p.map((value, axis) => value - q.p[axis]));
+      const V = window.map(p => p.p.map((value, axis) => value - o.p[axis]));
       const coeff = leastSquares(A, V), tangent = coeff[1].slice(0, 2), norm = Math.hypot(...tangent);
       if (norm < 1e-8 || tangent[0] * (window[4].p[0] - window[0].p[0]) + tangent[1] * (window[4].p[1] - window[0].p[1]) <= 0) fail('direction', {name: q.name});
       const t = tangent.map(v => v / norm), n = [t[1], -t[0]], grade = coeff[1][2];
       const {theta: a, h, d, gauge: g} = q;
-      const lateral = h * Math.sin(a) - d * Math.cos(a);
-      const L = [q.p[0] + n[0] * lateral + t[0] * (h * grade), q.p[1] + n[1] * lateral + t[1] * (h * grade), q.p[2] - (d * Math.sin(a) + h * Math.cos(a))];
-      const delta = [n[0] * g * Math.cos(a), n[1] * g * Math.cos(a), g * Math.sin(a)];
+      // The prism stands on the fixed side; F is that rail's point. For a turned trolley (fixSign -1) the
+      // cross shift changes sign and the rail tilt is phi = -theta. Height formula is the same for both.
+      const fix = q.fixSign, phi = fix * a;
+      const lateral = fix * (h * Math.sin(a) - d * Math.cos(a));
+      const F = [q.p[0] + n[0] * lateral + t[0] * (h * grade), q.p[1] + n[1] * lateral + t[1] * (h * grade), q.p[2] - (d * Math.sin(a) + h * Math.cos(a))];
+      const delta = [n[0] * g * Math.cos(phi), n[1] * g * Math.cos(phi), g * Math.sin(phi)]; // L -> R
+      const L = fix === 1 ? F : F.map((v, axis) => v - delta[axis]);
       for (const [side, fraction] of [['L', 0], ['C', 0.5], ['R', 1]]) {
         const xyz = L.map((v, axis) => v + fraction * delta[axis]);
         if (!xyz.every(Number.isFinite)) fail('nonfiniteResult', {name: q.name});
         rows.push({name: q.name, point: q.name + side, code: POINT_CODE, side, line: q.line, chainage_m: q.chain, gauge_mm: g * 1000,
-          cant_mm: q.base * Math.sin(a) * 1000, E: xyz[0], N: xyz[1], H: xyz[2], segment: segmentIndex + 1,
+          cant_mm: cantOf(q) * 1000, E: xyz[0], N: xyz[1], H: xyz[2], segment: segmentIndex + 1,
           grade, tE: t[0], tN: t[1], window: window.map(p => p.name).join('|')});
       }
     }
   });
-  return {rows, breaks};
+  return {rows, breaks, merged, outliers};
 }
 // Round the shortest decimal representation, exactly as Decimal(str(float(x)))
 // with ROUND_HALF_UP. BigInt avoids lost digits at GSI's 16-digit boundary.

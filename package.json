@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test tests/engine.test.mjs tests/i18n.test.mjs tests/assets.test.mjs tests/explain.test.mjs",
     "stamp": "node scripts/stamp.mjs",
-    "test:reference": "node --test tests/reference.test.mjs"
+    "test:reference": "node --test tests/reference.test.mjs",
+    "test:orientation": "node --test tests/orientation.test.mjs"
   },
   "devDependencies": {
     "@xmldom/xmldom": "0.9.12"

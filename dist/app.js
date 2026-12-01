@@ -1,7 +1,7 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=061d7463dc';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=061d7463dc';
-import {demoXML} from './demo.js?v=061d7463dc';
-import {sectionSteps, renderSteps} from './explain.js?v=061d7463dc';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=0b326825c8';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=0b326825c8';
+import {demoXML} from './demo.js?v=0b326825c8';
+import {sectionSteps, renderSteps} from './explain.js?v=0b326825c8';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -21,7 +21,7 @@ const errorText = e => (e?.code ? t(`err.${e.code}`, e.params) : String(e?.messa
 const msg = (key, params = {}) => ({key, params});
 const errMsg = e => (e?.code ? msg(`err.${e.code}`, e.params) : {raw: String(e?.message ?? e)});
 const num = (value, digits) => ({num: value, digits}); // formatted in the current locale at display time
-const show = m => (!m ? '' : m.num !== undefined ? fmt(m.num, m.digits) : (m.raw ?? t(m.key, resolve(m.params))));
+const show = m => (!m ? '' : Array.isArray(m) ? m.map(show).join(', ') : m.num !== undefined ? fmt(m.num, m.digits) : (m.raw ?? t(m.key, resolve(m.params))));
 // Params may hold nested messages (e.g. an engine error inside a notice).
 const resolve = params => Object.fromEntries(Object.entries(params || {}).map(([k, v]) => [k, v && typeof v === 'object' ? show(v) : v]));
 
@@ -107,12 +107,14 @@ async function loadXML(text, name, isDemo = false, revision = ++state.revision) 
   try {
     if (revision !== state.revision) return;
     const parsed = parseXML(text);
-    const {rows, breaks} = calculate(parsed.points);
+    const {rows, breaks, merged, outliers} = calculate(parsed.points);
     Object.assign(state, {parsed, rows, breaks, selected: rows[0].name});
     updateComparison(); render();
-    const parts = [isDemo ? msg('notice.demo') : msg('notice.done', {sections: parsed.points.length, points: rows.length})];
+    const parts = [isDemo ? msg('notice.demo') : msg('notice.done', {sections: rows.length / 3, points: rows.length})];
     let warn = false;
     if (parsed.excluded.length) { parts.push(msg('notice.excluded', {list: parsed.excluded.join(', ')})); warn = true; }
+    if (outliers.length) { parts.push(msg('notice.outliers', {list: outliers.map(([name, across, vertical]) => msg('notice.outlierItem', {name, dist: num(Math.max(Math.abs(across), Math.abs(vertical)), 2)}))})); warn = true; }
+    if (merged.length) { parts.push(msg('notice.closePairs', {list: merged.map(([a, b, dist]) => msg('notice.closeItem', {a, b, dist: num(dist, 3)}))})); warn = true; }
     if (breaks.length) { parts.push(msg('notice.breaks', {list: breaks.map(b => `${b[0]} / ${b[1]}`).join('; ')})); warn = true; }
     const rawMax = Math.max(...parsed.points.flatMap(p => p.raw_residual.map(Math.abs)));
     if (rawMax > 1) { parts.push(msg('notice.rawResidual', {mm: num(rawMax, 2)})); warn = true; }
@@ -197,7 +199,9 @@ function render() {
     const chainage = [...new Set(p.points.map(x => x.orientation[3]))].map(x => t(x === 'Ascending' ? 'details.ascending' : 'details.descending')).join(', ');
     $('project-details').innerHTML = [
       [t('details.project'), m.project], [t('details.line'), m.lines.join(', ')],
-      [t('details.prism'), t('details.leftLeft')], [t('details.chainage'), chainage]
+      [t('details.prism'), [...new Set(p.points.map(x => t(x.orientation[0] === 'Left' ? 'details.leftSide' : 'details.rightSide')))].join(', ')],
+      [t('details.heightRef'), [...new Set(p.points.map(x => t(x.orientation[2] === 'Left' ? 'details.leftRail' : 'details.rightRail')))].join(', ')],
+      [t('details.chainage'), chainage]
     ].map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
     let length = 0;
     for (let i = 1; i < p.points.length; i++) {

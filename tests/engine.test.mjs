@@ -14,16 +14,16 @@ globalThis.DOMParser=class extends XMLDOMParser {
 const near=(actual,expected,tolerance=1e-10)=>assert.ok(
   Math.abs(actual-expected)<=tolerance,`Expected ${actual} to be within ${tolerance} of ${expected}`,
 );
-function syntheticXML({count=7,positions,grade=0,inclination=0,gauge=1.5,chainage='Ascending',excluded=false}={}) {
+function syntheticXML({count=7,positions,grade=0,inclination=0,gauge=1.5,chainage='Ascending',excluded=false,fix='Left',heightRef='Left',chainages,lateral}={}) {
   const distances=positions||Array.from({length:count},(_,i)=>i);
   const points=distances.map((s,i)=>{
-    const E=1000,N=2000+s,H=100+grade*s;
+    const E=1000+(lateral?.[i]??0),N=2000+s,H=100+grade*s;
     const distance=Math.hypot(10+s,H-110);
     const zenith=Math.acos((H-110)/distance)*200/Math.PI;
     return `<PointRecord><Name>S${i+1}</Name><LineName>SYNTHETIC</LineName><Classification>Normal</Classification><Deleted>False</Deleted>
       <ComputedGrid><East>${E}</East><North>${N}</North><Elevation>${H}</Elevation></ComputedGrid>
       <Circle><HorizontalCircle>0</HorizontalCircle><VerticalCircle>${zenith}</VerticalCircle><EDMDistance>${distance+.035}</EDMDistance></Circle>
-      <SensorValues><Gauge>${gauge}</Gauge><Inclination>${inclination}</Inclination><TrueChainage>${chainage==='Descending'?-s:s}</TrueChainage></SensorValues></PointRecord>`;
+      <SensorValues><Gauge>${gauge}</Gauge><Inclination>${inclination}</Inclination><TrueChainage>${chainages?chainages[i]:chainage==='Descending'?-s:s}</TrueChainage></SensorValues></PointRecord>`;
   }).join('');
   const control=excluded?'<PointRecord><Name>CONTROL</Name><Classification>Control</Classification><Deleted>False</Deleted></PointRecord><PointRecord><Name>DELETED</Name><Deleted>True</Deleted></PointRecord>':'';
   return `<?xml version="1.0"?><JOBFile product="GEDO Rec" jobName="Synthetic test only" version="2.4.2.0"><Fieldbook>
@@ -33,7 +33,7 @@ function syntheticXML({count=7,positions,grade=0,inclination=0,gauge=1.5,chainag
     <TargetRecord><TargetHeight>0.1</TargetHeight><PrismConstant>-0.035</PrismConstant><TargetType>1</TargetType></TargetRecord>
     <TrolleyRecord ID="TR"><Name>GedoCE_2.0</Name><Version>2.0</Version><FixSide><HorizontalOffset>0</HorizontalOffset><VerticalOffset>0.2</VerticalOffset></FixSide></TrolleyRecord>
     <AlignmentRecord><CantBase>1.5</CantBase><ReferenceGauge>1.435</ReferenceGauge></AlignmentRecord>
-    <TrolleyOriRecord><FixSide>Left</FixSide><PrismSide>Left</PrismSide><HeightRefSide>Left</HeightRefSide><Chainage>${chainage}</Chainage></TrolleyOriRecord>
+    <TrolleyOriRecord><FixSide>${fix}</FixSide><PrismSide>${fix}</PrismSide><HeightRefSide>${heightRef}</HeightRefSide><Chainage>${chainage}</Chainage></TrolleyOriRecord>
     ${control}${points}</Fieldbook></JOBFile>`;
 }
 const straight=()=>calculate(parseXML(syntheticXML()).points);
@@ -157,7 +157,7 @@ test('unsupported orientation, units, scale and namespace fail before calculatio
   for(const changed of [
     xml.replace('<PrismSide>Left','<PrismSide>Right'),
     xml.replace('<FixSide>Left','<FixSide>Right'),
-    xml.replace('<HeightRefSide>Left','<HeightRefSide>Right'),
+    xml.replace('<HeightRefSide>Left','<HeightRefSide>Middle'),
     xml.replace('<Distance>Metres','<Distance>Feet'),
     xml.replace('<Angles>Gons','<Angles>Radians'),
     xml.replace('<ScaleFactor>1</ScaleFactor>','<ScaleFactor>0.99</ScaleFactor>'),
@@ -196,4 +196,54 @@ test('GSI rejects ambiguous identifiers, nonfinite coordinates and duplicate out
   for(const point of ['0001','more-than-16-characters','rail/1','рельс']) assert.throws(()=>writeGSI([{...valid,point}]));
   assert.throws(()=>writeGSI([valid,valid]));assert.throws(()=>writeGSI([{...valid,H:NaN}]));
   assert.throws(()=>writeGSI([{...valid,E:Infinity}]));assert.throws(()=>writeGSI([]));
+});
+
+test('turned trolley (prism above the right rail) has known geometry; cant follows the height-reference rail',()=>{
+  const gon=2, theta=gon*Math.PI/200, h=0.3, g=1.5; // h = VerticalOffset 0.2 + TargetHeight 0.1, d = 0
+  for(const heightRef of ['Left','Right']) {
+    const {rows}=calculate(parseXML(syntheticXML({fix:'Right',heightRef,inclination:gon,gauge:g})).points);
+    for(let i=0;i<7;i++) {
+      const [L,C,R]=rows.slice(3*i,3*i+3);
+      // northbound, n points east; turned trolley: the sensor reads -tilt, prism sits above R
+      near(R.E,1000-h*Math.sin(theta),1e-9); near(R.N,2000+i,1e-9); near(R.H,100-h*Math.cos(theta),1e-9);
+      near(L.E,R.E-g*Math.cos(theta),1e-9); near(L.H,R.H+g*Math.sin(theta),1e-9);
+      near(C.E,(L.E+R.E)/2,1e-9); near(C.H,(L.H+R.H)/2,1e-9);
+      near(L.cant_mm,(heightRef==='Left'?-1:1)*1500*Math.sin(theta),1e-9);
+    }
+  }
+  const left=calculate(parseXML(syntheticXML({heightRef:'Right',inclination:gon})).points).rows;
+  near(left[0].cant_mm,-1500*Math.sin(theta),1e-9); // other rail (L) above the reference rail (R)
+  near(left[2].H-left[0].H,g*Math.sin(theta),1e-9); // heights themselves do not depend on the height reference
+});
+
+test('prism and fixed side must agree',()=>{
+  assert.throws(()=>parseXML(syntheticXML({fix:'Right'}).replace('<PrismSide>Right','<PrismSide>Left')),error=>error.code==='orientation');
+});
+
+test('a section whose chainage did not update is valid; a real reversal splits',()=>{
+  const chainages=[0,1,2,2,4,5,6,7,8,9];
+  const {rows,breaks}=calculate(parseXML(syntheticXML({positions:[0,1,2,3,4,5,6,7,8,9],chainages})).points);
+  assert.deepEqual(breaks,[]); assert.equal(rows.length,30);
+  const back=calculate(parseXML(syntheticXML({positions:[0,1,2,3,4,5,6,7,8,9],chainages:[0,1,2,3,4,3.5,6,7,8,9]})).points);
+  assert.deepEqual(back.breaks.map(b=>b.join(' ')),['S5 S6 chainage reversal']);
+});
+
+test('a re-measurement a few centimetres behind does not bend the direction',()=>{
+  // S4 is measured again 4 cm behind S3 (same chainage): direction must stay exactly north
+  const positions=[0,1,2,1.96,3,4,5,6,7];
+  const {rows,merged}=calculate(parseXML(syntheticXML({positions,chainages:[0,1,2,2,3,4,5,6,7]})).points);
+  assert.deepEqual(merged.map(m=>[m[0],m[1]]),[['S3','S4']]); near(merged[0][2],0.04,1e-9);
+  for(const row of rows) { near(row.tE,0,1e-9); near(row.tN,1,1e-9); }
+  assert.equal(rows.length,27); // every section still gets its own coordinates
+});
+
+test('a prism far off the track line is left out and reported',()=>{
+  const lateral=[0,0,0,0,1.5,0,0,0,0];
+  const {rows,outliers}=calculate(parseXML(syntheticXML({count:9,lateral})).points);
+  assert.deepEqual(outliers.map(o=>o[0]),['S5']); near(Math.abs(outliers[0][1]),1.5,1e-9);
+  assert.ok(!rows.some(r=>r.name==='S5')); assert.equal(rows.length,24);
+  for(const row of rows) near(row.tE,0,1e-9);
+  // a smooth curve with realistic radius is never treated as an outlier
+  const curve=Array.from({length:9},(_,i)=>(i*2.5)**2/(2*100)); // R = 100 m, 2.5 m spacing
+  assert.deepEqual(calculate(parseXML(syntheticXML({count:9,positions:Array.from({length:9},(_,i)=>i*2.5),lateral:curve})).points).outliers,[]);
 });

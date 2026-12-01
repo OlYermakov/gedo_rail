@@ -132,7 +132,7 @@ test('normal XML with unsupported orientation, units, geometry or namespace is r
   for(const changed of [
     xml.replaceAll('<PrismSide>Left</PrismSide>','<PrismSide>Right</PrismSide>'),
     xml.replaceAll('<FixSide>Left</FixSide>','<FixSide>Right</FixSide>'),
-    xml.replaceAll('<HeightRefSide>Left</HeightRefSide>','<HeightRefSide>Right</HeightRefSide>'),
+    xml.replaceAll('<HeightRefSide>Left</HeightRefSide>','<HeightRefSide>Middle</HeightRefSide>'),
     xml.replace('<Distance>Metres</Distance>','<Distance>Feet</Distance>'),
     xml.replace('<Angles>Gons</Angles>','<Angles>Radians</Angles>'),
     xml.replace('<Gauge>1.4369</Gauge>','<Gauge>NaN</Gauge>'),

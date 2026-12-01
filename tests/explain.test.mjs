@@ -16,7 +16,8 @@ function steepXML() {
     .replace(/<Inclination>([^<]*)<\/Inclination>/g, (m, v) => `<Inclination>${Number(v) * 2 + 4}</Inclination>`);
 }
 
-for (const [label, xml] of [['demo', demoXML()], ['steep, canted, offset prism', steepXML()]]) {
+const turned = (xml, height) => xml.replace('<FixSide>Left</FixSide><PrismSide>Left</PrismSide><HeightRefSide>Left</HeightRefSide>', `<FixSide>Right</FixSide><PrismSide>Right</PrismSide><HeightRefSide>${height}</HeightRefSide>`);
+for (const [label, xml] of [['demo', demoXML()], ['steep, canted, offset prism', steepXML()], ['turned trolley, height reference left', turned(steepXML(), 'Left')], ['turned trolley, height reference right', turned(steepXML(), 'Right')]]) {
   test(`breakdown reproduces the engine for every section (${label})`, () => {
     const parsed = parseXML(xml), {rows} = calculate(parsed.points);
     let worst = 0;
@@ -28,6 +29,7 @@ for (const [label, xml] of [['demo', demoXML()], ['steep, canted, offset prism',
       assert.ok(Math.abs(Math.hypot(...steps.t) - 1) < 1e-12);
       assert.ok(Math.abs(steps.t[0] * steps.n[0] + steps.t[1] * steps.n[1]) < 1e-12);
       assert.ok(Math.abs(Math.hypot(steps.R[0] - steps.L[0], steps.R[1] - steps.L[1], steps.R[2] - steps.L[2]) - point.gauge) < 1e-9);
+      assert.ok(Math.abs(steps.cant - bySide.L.cant_mm / 1000) < 1e-12);
     }
     assert.ok(worst < 1e-9, `largest difference ${worst} m`);
   });
@@ -40,7 +42,7 @@ test('rendered breakdown confirms agreement and contains every step', () => {
     const html = renderSteps(sectionSteps(point, bySide.L), bySide, {t: (k, p) => translate(lang, k, p), fmt: (v, d) => Number(v).toFixed(d), esc: s => String(s)});
     assert.match(html, /calc-ok/);
     assert.doesNotMatch(html, /calc-bad/);
-    for (const key of ['ex.s1', 'ex.s2', 'ex.s3', 'ex.s4', 'ex.s5']) assert.ok(html.includes(translate(lang, key)), `${lang} ${key}`);
+    for (const [key, params] of [['ex.s1'], ['ex.s2'], ['ex.s3', {rail: 'L'}], ['ex.s4', {rail: 'R'}], ['ex.s5']]) assert.ok(html.includes(translate(lang, key, params)), `${lang} ${key}`);
     assert.match(html, /\*110001\+0{11}D105L /);
   }
 });

@@ -70,15 +70,23 @@ The main tests run on a clean checkout and use synthetic data only. For the addi
 GEDO_FIXTURE_DIR=/absolute/path/to/gedo_transfer npm run test:reference
 ```
 
+Real GEDO Rec / GEDO Office pairs in any trolley set-up can be checked too (each CSV is paired with the XML that contains its sections; across the track, height and cant must agree within 0.1 mm):
+
+```sh
+GEDO_ORIENTATION_DIR=/absolute/path/to/folder npm run test:orientation
+```
+
 The external set contains real survey measurements and is not part of the public repository. It covers 831 points on two track sections: the browser coordinates agree with the Python reference within 1×10⁻⁵ m, and adding code 50 leaves every other word of the ten GSI files byte-identical.
 
 ## Scope
 
-The calculation engine is the reconstructed model **RECONSTRUCTED 1.0**, not an official implementation by the manufacturer. Supported: GedoCE_2.0 version 2.0, metres/gons, FixSide / PrismSide / HeightRefSide = Left / Left / Left, both chainage directions. A segment needs at least five sections; a step of more than 3 m creates a gap. Unsupported settings stop the calculation.
+The calculation engine is the reconstructed model **RECONSTRUCTED 1.0**, not an official implementation by the manufacturer. Supported: GedoCE_2.0 version 2.0, metres/gons, the trolley set up left or right with the prism on its fixed side (FixSide = PrismSide = Left or Right), the height reference on either rail (HeightRefSide Left or Right) and both chainage directions. A turned trolley (FixSide Right) reads the inclination with the opposite sign; the prism is reduced to the right rail and the left rail follows from the gauge. The height reference changes only the sign of the reported cant (other rail above the reference rail), not the coordinates. A segment needs at least five direction nodes; a step of more than 3 m creates a gap. Unsupported settings stop the calculation.
+
+Real survey files are handled robustly: a section whose chainage did not update is valid (the position decides); sections less than 25 cm apart (re-measurements) count as one node for the track direction, the later one wins; a prism more than 10 cm off the line of its neighbours is left out and named in the message. Normal data are not affected by these rules.
 
 Heights and the coordinate system are kept without transformation. The axis is the midpoint of the rail plan coordinates and heights. Limits: 20 MB XML, 20,000 sections, 9,999 points per GSI file; point IDs up to 16 ASCII characters without a leading zero. Point code `50` is written as the word `71....+0000000000000050`.
 
-Plan differences to GEDO Office on the original sections reached 2.072 mm and 1.755 mm; 547 of 554 rail points differ by ≤1 mm. This is agreement with a control export, not a guarantee of absolute survey accuracy. Import into CAPLAN and Leica Captivate has not been verified yet.
+Checked against seven GEDO Office exports (574 sections) in all four trolley set-ups and both chainage directions: across the track and in height the differences are at most 0.06 mm, the cant at most 0.05 mm (GEDO Office rounds to 0.1 mm). Along the track the far rail differs by up to 2.3 mm, and up to 5.4 mm next to gaps at segment ends, because GEDO Office estimates the track direction slightly differently. This is agreement with a control export, not a guarantee of absolute survey accuracy. Import into CAPLAN and Leica Captivate has not been verified yet.
 
 ## Publishing
 
