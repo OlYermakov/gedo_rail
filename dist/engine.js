@@ -4,7 +4,7 @@
  * HeightRefSide Left or Right is covered by GEDO Office reference exports.
  * No network or storage access. All distances are metres unless labelled mm.
  */
-import {translate} from './i18n.js?v=0b326825c8';
+import {translate} from './i18n.js?v=1af3e36e3c';
 export const ENGINE_VERSION = 'RECONSTRUCTED 1.0 · browser 1.0';
 export const POINT_CODE = '50';
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -88,7 +88,9 @@ export function parseXML(text) {
     const origin = grid(st, 'Grid'); origin[2] += num(st, 'InstrumentHeight');
     const check = [Math.sin(az) * Math.sin(zen), Math.cos(az) * Math.sin(zen), Math.cos(zen)].map((v, i) => origin[i] + dist * v);
     const line = required(element, 'LineName'), station = required(st, 'Name');
-    const context = JSON.stringify([line, st.getAttribute('ID') || null, tr.getAttribute('ID') || null, h, d, base, nominal, orientation, prismConstant, required(tar, 'TargetType')]);
+    // Everything that changes the geometry. The chainage direction does not (it only decides what counts as running
+    // backwards), so a change of that setting alone does not split the survey.
+    const context = JSON.stringify([line, st.getAttribute('ID') || null, tr.getAttribute('ID') || null, h, d, base, nominal, orientation.slice(0, 3), prismConstant, required(tar, 'TargetType')]);
     points.push({name, line, p, gauge, theta, chain, h, d, base, nominal, orientation, fixSign, refSign, station, context, raw_residual: check.map((v, i) => (v - p[i]) * 1000)});
     if (points.length > MAX_POINTS) fail('tooManySections', {max: MAX_POINTS});
   }
@@ -118,8 +120,10 @@ export function segments(points, maxGap = 3, minStep = 0.001) {
     // A duplicate is decided by position. Real GEDO Rec files contain sections where the trolley moved but
     // TrueChainage did not update (same value as before); those are valid and must not stop the calculation.
     else if (step < minStep) fail('tooClose', {a: prev.name, b: q.name});
-    else if (step > maxGap || Math.abs(ds) > maxGap) reason = 'gap';
-    else if (ds * sign < -minStep) reason = 'chainage reversal';
+    // Gaps are decided by position: the chainage counter can be reset or slip (real files: a jump of 254 m
+    // across 0.5 m, or 6.4 m across 2 m). A backwards chainage step only counts when it is plausible as movement.
+    else if (step > maxGap) reason = 'gap';
+    else if (ds * sign < -minStep && Math.abs(ds) <= maxGap) reason = 'chainage reversal';
     if (reason) { runs.push(run); breaks.push([prev.name, q.name, reason]); run = []; }
     run.push(q);
   }
@@ -152,6 +156,19 @@ function leastSquares(A, V) {
     result[i][col] = val / R[i][i];
   }
   return result;
+}
+/** Direction window: as many consecutive nodes as fit into WINDOW_SPAN metres (at the segment's median node
+ * spacing), at least 5, at most MAX_WINDOW, odd. Chosen by simulation against known geometry (straights,
+ * clothoids, R 100-600 m, spacing 0.5-3 m, noise 0-1 mm) and by two independent real passes over the same
+ * rails: more nodes average out the measurement noise of the prism positions, a longer span adds bias in
+ * curves; about 12 m balances both. At a spacing of 3 m or more this is the original 5-node window. */
+export const WINDOW_SPAN = 12, MIN_WINDOW = 5, MAX_WINDOW = 11;
+export function windowSize(s) {
+  const steps = s.slice(1).map((v, k) => v - s[k]).sort((a, b) => a - b), median = steps[Math.floor(steps.length / 2)] || Infinity;
+  let w = MIN_WINDOW;
+  while (w + 2 <= MAX_WINDOW && (w + 1) * median <= WINDOW_SPAN) w += 2;
+  const available = s.length % 2 ? s.length : s.length - 1;
+  return Math.max(MIN_WINDOW, Math.min(w, available));
 }
 /** Sections closer than this (horizontally) are not used as separate nodes for the direction estimate. */
 export const MIN_DIRECTION_SPACING = 0.25;
@@ -213,14 +230,16 @@ export function calculate(points, maxGap = 3) {
     if (nodes.length < 5) fail('shortSegment', {segment: segmentIndex + 1, count: nodes.length});
     const node = k => run[nodes[k]], s = [0];
     for (let k = 1; k < nodes.length; k++) s.push(s[k - 1] + Math.hypot(node(k).p[0] - node(k - 1).p[0], node(k).p[1] - node(k - 1).p[1]));
+    const w = windowSize(s);
     for (let i = 0; i < run.length; i++) {
-      const q = run[i], at = nodeOf[i], o = node(at), j = Math.min(Math.max(at - 2, 0), nodes.length - 5);
-      const window = nodes.slice(j, j + 5).map(k => run[k]);
-      const u = s.slice(j, j + 5).map(value => value - s[at]);
+      const q = run[i], at = nodeOf[i], o = node(at), j = Math.min(Math.max(at - (w - 1) / 2, 0), nodes.length - w);
+      const window = nodes.slice(j, j + w).map(k => run[k]);
+      const u = s.slice(j, j + w).map(value => value - s[at]);
       const A = u.map(value => [1, value, value * value, value * value * value]);
       const V = window.map(p => p.p.map((value, axis) => value - o.p[axis]));
       const coeff = leastSquares(A, V), tangent = coeff[1].slice(0, 2), norm = Math.hypot(...tangent);
-      if (norm < 1e-8 || tangent[0] * (window[4].p[0] - window[0].p[0]) + tangent[1] * (window[4].p[1] - window[0].p[1]) <= 0) fail('direction', {name: q.name});
+      const last = window[window.length - 1];
+      if (norm < 1e-8 || tangent[0] * (last.p[0] - window[0].p[0]) + tangent[1] * (last.p[1] - window[0].p[1]) <= 0) fail('direction', {name: q.name});
       const t = tangent.map(v => v / norm), n = [t[1], -t[0]], grade = coeff[1][2];
       const {theta: a, h, d, gauge: g} = q;
       // The prism stands on the fixed side; F is that rail's point. For a turned trolley (fixSign -1) the
@@ -297,7 +316,7 @@ const csvValue = value => {
 };
 export function writeCSV(rows) {
   if (!rows.length) fail('noRows');
-  const fields = Object.keys(rows[0]);
+  const fields = [...new Set(rows.flatMap(row => Object.keys(row)))]; // rows may differ (e.g. sections without a reference)
   return '\uFEFF' + [fields.map(csvValue).join(';'), ...rows.map(row => fields.map(k => csvValue(row[k])).join(';'))].join('\r\n') + '\r\n';
 }
 function parseCommaCSV(text) {
@@ -344,35 +363,45 @@ export function parseReference(text) {
 export function compare(rows, reference) {
   const refs = typeof reference === 'string' ? parseReference(reference) : reference;
   if (!(refs instanceof Map)) fail('badReference');
+  // Every reference section must exist in the project (otherwise it is another project's export). GEDO Office
+  // exports often leave sections out; those are listed in `unmatched` and simply not compared.
   const keys = new Set(rows.map(r => keyOf(r.name, r.side)));
-  if (keys.size !== refs.size || [...keys].some(k => !refs.has(k))) fail('setsMismatch');
+  if (!refs.size || [...refs.keys()].some(k => !keys.has(k))) fail('setsMismatch');
+  const unmatched = [...new Set(rows.filter(r => !refs.has(keyOf(r.name, r.side))).map(r => r.name))];
   const qc = rows.map(row => {
     const ref = refs.get(keyOf(row.name, row.side));
+    if (!ref) return {...row};
     if (ref.line !== row.line || Math.abs(ref.chain - row.chainage_m) > 0.001 || Math.abs(ref.gauge - row.gauge_mm) > 0.051) fail('sectionMismatch', {point: row.point});
     const [dE_mm, dN_mm, dH_mm] = ['E', 'N', 'H'].map((axis, i) => (row[axis] - ref.xyz[i]) * 1000);
     const dXY_mm = Math.hypot(dE_mm, dN_mm);
+    // Split the plan difference along our track direction: across the track it checks the computation itself;
+    // along the track it mainly shows how differently GEDO Office estimates the direction of the track.
+    const dAcross_mm = dE_mm * row.tN - dN_mm * row.tE, dAlong_mm = dE_mm * row.tE + dN_mm * row.tN;
     return {...row, ref_E: ref.xyz[0], ref_N: ref.xyz[1], ref_H: ref.xyz[2], ref_cant_mm: ref.cant, dCant_mm: row.cant_mm - ref.cant,
-      dE_mm, dN_mm, dH_mm, dXY_mm, d3D_mm: Math.hypot(dXY_mm, dH_mm)};
+      dE_mm, dN_mm, dH_mm, dXY_mm, d3D_mm: Math.hypot(dXY_mm, dH_mm), dAcross_mm, dAlong_mm};
   });
-  const stats = {};
+  const compared = qc.filter(r => r.dXY_mm !== undefined), stats = {};
   for (const side of 'LCR') {
-    const sub = qc.filter(r => r.side === side), n = sub.length;
+    const sub = compared.filter(r => r.side === side), n = sub.length;
     stats[side] = {n};
-    for (const field of ['dE_mm', 'dN_mm', 'dH_mm', 'dXY_mm', 'd3D_mm']) {
+    for (const field of ['dE_mm', 'dN_mm', 'dH_mm', 'dXY_mm', 'd3D_mm', 'dAcross_mm', 'dAlong_mm']) {
       const values = sub.map(r => r[field]);
       stats[side][field] = {max_abs: values.reduce((max, v) => Math.max(max, Math.abs(v)), 0), rms: n ? Math.sqrt(values.reduce((sum, v) => sum + v * v, 0) / n) : 0};
     }
     stats[side].XY_gt_1mm = sub.filter(r => r.dXY_mm > 1).map(r => ({point: r.point, dXY_mm: r.dXY_mm}));
     stats[side].H_gt_1mm = sub.filter(r => Math.abs(r.dH_mm) > 1).map(r => r.point);
+    stats[side].across_or_H_gt_1mm = sub.filter(r => Math.abs(r.dAcross_mm) > 1 || Math.abs(r.dH_mm) > 1).map(r => r.point);
   }
-  const rails = qc.filter(r => r.side !== 'C');
+  const rails = compared.filter(r => r.side !== 'C');
   const summary = {
-    points: qc.length, railPoints: rails.length,
-    maxXY: qc.reduce((max, r) => Math.max(max, r.dXY_mm), 0), maxH: qc.reduce((max, r) => Math.max(max, Math.abs(r.dH_mm)), 0),
-    rmsXY: Math.sqrt(qc.reduce((sum, r) => sum + r.dXY_mm ** 2, 0) / qc.length),
-    over1mm: qc.filter(r => r.dXY_mm > 1 || Math.abs(r.dH_mm) > 1).length,
-    railWithin1mm: rails.filter(r => r.dXY_mm <= 1).length,
-    cantMaxDifference: qc.reduce((max, r) => Math.max(max, Math.abs(r.dCant_mm)), 0)
+    points: compared.length, railPoints: rails.length, unmatched,
+    maxXY: compared.reduce((max, r) => Math.max(max, r.dXY_mm), 0), maxH: compared.reduce((max, r) => Math.max(max, Math.abs(r.dH_mm)), 0),
+    rmsXY: Math.sqrt(compared.reduce((sum, r) => sum + r.dXY_mm ** 2, 0) / compared.length),
+    maxAcross: compared.reduce((max, r) => Math.max(max, Math.abs(r.dAcross_mm)), 0),
+    maxAlong: compared.reduce((max, r) => Math.max(max, Math.abs(r.dAlong_mm)), 0),
+    over1mm: compared.filter(r => Math.abs(r.dAcross_mm) > 1 || Math.abs(r.dH_mm) > 1).length,
+    railWithin1mm: rails.filter(r => Math.abs(r.dAcross_mm) <= 1 && Math.abs(r.dH_mm) <= 1).length,
+    cantMaxDifference: compared.reduce((max, r) => Math.max(max, Math.abs(r.dCant_mm)), 0)
   };
   return {rows: qc, stats, summary};
 }

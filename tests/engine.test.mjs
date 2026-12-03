@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DOMParser as XMLDOMParser} from '@xmldom/xmldom';
 import {
   parseXML, calculate, segments, writeGSI, readGSI, writeCSV,
-  parseReference, compare, millimeters, POINT_CODE,
+  parseReference, compare, millimeters, POINT_CODE, windowSize, WINDOW_SPAN,
 } from '../dist/engine.js';
 
 // Synthetic observations below are invented and contain no survey-project data.
@@ -70,8 +70,20 @@ test('nonuniform measurement spacing preserves straight geometry and endpoint wi
   const positions=[0,.4,1.3,2,3.8,5.1,7];
   const {rows}=calculate(parseXML(syntheticXML({positions})).points);
   for(let i=0;i<positions.length;i++)near(rows[i*3].N,2000+positions[i]);
-  assert.equal(rows[0].window,'S1|S2|S3|S4|S5');
-  assert.equal(rows.at(-1).window,'S3|S4|S5|S6|S7');
+  // ~1 m spacing: the window takes every node that fits into 12 m, here all seven sections
+  assert.equal(rows[0].window,'S1|S2|S3|S4|S5|S6|S7');
+  assert.equal(rows.at(-1).window,'S1|S2|S3|S4|S5|S6|S7');
+  // 3 m spacing keeps five-node windows that slide along the segment
+  const wide=calculate(parseXML(syntheticXML({positions:[0,2.9,5.8,8.7,11.6,14.5,17.4]})).points).rows;
+  assert.equal(wide[0].window,'S1|S2|S3|S4|S5');
+  assert.equal(wide.at(-1).window,'S3|S4|S5|S6|S7');
+});
+
+test('direction window holds as many nodes as fit into 12 m: 5 to 11, odd',()=>{
+  const nodes=(step,count=40)=>Array.from({length:count},(_,i)=>i*step);
+  for(const [step,size] of [[0.5,11],[1,11],[1.2,11],[1.5,9],[2,7],[2.4,5],[3,5],[10,5]]) assert.equal(windowSize(nodes(step)),size,`${step} m`);
+  assert.equal(windowSize(nodes(1,8)),7); assert.equal(windowSize(nodes(1,5)),5);
+  assert.equal(WINDOW_SPAN,12);
 });
 
 test('known 30 degree cant distinguishes the 1500 mm cant base from actual gauge',()=>{

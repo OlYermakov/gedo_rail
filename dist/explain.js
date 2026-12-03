@@ -3,7 +3,7 @@
  * intermediate values; tests/explain.test.mjs checks that it reproduces the
  * engine's L, C and R exactly. `renderSteps` turns them into HTML.
  */
-import {writeGSI, millimeters} from './engine.js?v=0b326825c8';
+import {writeGSI, millimeters} from './engine.js?v=1af3e36e3c';
 
 export function sectionSteps(point, rowL) {
   const [PE, PN, PH] = point.p, theta = point.theta, {h, d, gauge: g, base: b, fixSign: sigma, refSign} = point;
@@ -47,7 +47,7 @@ export function renderSteps(steps, rows, {t, fmt, esc}) {
     row(unit('ex.base'), 'b = CantBase', m(s.b) + M) +
     row(unit('ex.chain'), 'TrueChainage', m(s.chain) + M));
 
-  const s2 = `<p class="calc-note">${esc(t('ex.windowNote', {list: s.window.join(', ')}))}</p>` + table(
+  const s2 = `<p class="calc-note">${esc(t('ex.windowNote', {count: s.window.length, list: s.window.join(', ')}))}</p>` + table(
     row(unit('ex.tangent'), 't = (dE/ds; dN/ds) / |…|', vec(s.t)) +
     row(unit('ex.azimuth'), 'atan2(t<sub>E</sub>, t<sub>N</sub>)', `${fmt(s.bearing, 4)} gon`) +
     row(unit('ex.normal'), 'n = (t<sub>N</sub>; −t<sub>E</sub>)', vec(s.n)) +

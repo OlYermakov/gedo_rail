@@ -1,7 +1,7 @@
-import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=0b326825c8';
-import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=0b326825c8';
-import {demoXML} from './demo.js?v=0b326825c8';
-import {sectionSteps, renderSteps} from './explain.js?v=0b326825c8';
+import {parseXML, calculate, writeGSI, writeCSV, parseReference, compare, MAX_FILE_BYTES} from './engine.js?v=1af3e36e3c';
+import {LANGS, translate, localeOf, detectLanguage} from './i18n.js?v=1af3e36e3c';
+import {demoXML} from './demo.js?v=1af3e36e3c';
+import {sectionSteps, renderSteps} from './explain.js?v=1af3e36e3c';
 
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -226,17 +226,22 @@ function render() {
 function renderQC() {
   const q = state.qc; $('qc-section').hidden = !q;
   if (!q) return;
-  const railBad = ['L', 'R'].reduce((s, k) => s + q.stats[k].XY_gt_1mm.length, 0), railN = q.stats.L.n + q.stats.R.n;
+  // A rail point counts as an exceedance only across the track or in height: those check the calculation.
+  // The along-track part mostly reflects GEDO Office's own, less smoothed estimate of the track direction.
+  const railBad = ['L', 'R'].reduce((s, k) => s + q.stats[k].across_or_H_gt_1mm.length, 0), railN = q.stats.L.n + q.stats.R.n;
   const mm = t('unit.mm');
   const headline = `${t('qc.headline', {ok: railN - railBad, total: railN})} ${railBad ? t('qc.over', {n: railBad}) : t('qc.none')}`;
   const stats = ['L', 'C', 'R'].map(s => {
     const x = q.stats[s];
     return `<div class="qc-stat"><strong>${esc(t({L: 'qc.left', C: 'qc.axis', R: 'qc.right'}[s]))} · ${esc(t('qc.points', {n: x.n}))}</strong>` +
-      `<span>${esc(t('qc.maxXY'))} <b>${fmt(x.dXY_mm.max_abs, 3)} ${mm}</b></span>` +
-      `<span>${esc(t('qc.rmsXY'))} <b>${fmt(x.dXY_mm.rms, 3)} ${mm}</b></span>` +
-      `<span>${esc(t('qc.maxH'))} <b>${fmt(x.dH_mm.max_abs, 3)} ${mm}</b></span></div>`;
+      `<span>${esc(t('qc.maxAcross'))} <b>${fmt(x.dAcross_mm.max_abs, 3)} ${mm}</b></span>` +
+      `<span>${esc(t('qc.maxH'))} <b>${fmt(x.dH_mm.max_abs, 3)} ${mm}</b></span>` +
+      `<span class="qc-along">${esc(t('qc.maxAlong'))} <b>${fmt(x.dAlong_mm.max_abs, 2)} ${mm}</b></span></div>`;
   }).join('');
-  $('qc-summary').innerHTML = `<div class="qc-headline ${railBad ? 'warning' : ''}">${esc(headline)}</div><div class="qc-stats">${stats}</div>`;
+  const unmatched = q.summary.unmatched, list = unmatched.slice(0, 12).join(', ') + (unmatched.length > 12 ? ', …' : '');
+  $('qc-summary').innerHTML = `<div class="qc-headline ${railBad ? 'warning' : ''}">${esc(headline)}</div><div class="qc-stats">${stats}</div>` +
+    `<p class="qc-note">${esc(t('qc.alongNote', {max: fmt(q.summary.maxAlong, 1)}))}</p>` +
+    (unmatched.length ? `<p class="qc-note">${esc(t('qc.unmatched', {count: unmatched.length, list}))}</p>` : '');
 }
 
 function filteredRows() {
@@ -253,7 +258,7 @@ function renderTable() {
     ? chunk.map(r => `<tr data-section="${esc(r.name)}" class="${r.name === state.selected ? 'selected' : ''}" tabindex="0" aria-label="${esc(t('tbl.row', {name: r.name}))}">` +
       `<td>${esc(r.point)}</td><td><span class="side-pill ${r.side}">${esc(sideName(r.side))}</span></td>` +
       `<td>${fmt(r.E, 4)}</td><td>${fmt(r.N, 4)}</td><td>${fmt(r.H, 4)}</td><td>${fmt(r.gauge_mm, 1)}</td>` +
-      `<td class="${r.dXY_mm > 1 ? 'bad-residual' : ''}">${r.dXY_mm === undefined ? '—' : fmt(r.dXY_mm, 3)}</td></tr>`).join('')
+      `<td class="${Math.abs(r.dAcross_mm) > 1 || Math.abs(r.dH_mm) > 1 ? 'bad-residual' : ''}">${r.dAcross_mm === undefined ? '—' : fmt(r.dAcross_mm, 3)}</td></tr>`).join('')
     : `<tr><td colspan="7" class="table-empty">${esc(t(state.rows.length ? 'tbl.noMatch' : 'tbl.empty'))}</td></tr>`;
   $('table-range').textContent = rows.length ? t('tbl.range', {from: start + 1, to: start + chunk.length, total: rows.length}) : t('tbl.noData');
   $('page-number').textContent = `${state.page + 1} / ${pages}`;

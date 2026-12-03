@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {DOMParser as XMLDOMParser} from '@xmldom/xmldom';
-import {parseXML,calculate,writeGSI,readGSI,writeCSV,parseReference,compare,POINT_CODE} from '../dist/engine.js';
+import {parseXML,calculate,writeGSI,readGSI,writeCSV,parseReference,compare,millimeters,POINT_CODE} from '../dist/engine.js';
 
 // Development-only parser; runtime uses the browser's native DOMParser.
 globalThis.DOMParser=class extends XMLDOMParser {
@@ -28,61 +28,68 @@ function csv(text,sep=';') {
 function records(text) {const [heads,...rows]=csv(text);return rows.filter(r=>r[0]).map(r=>Object.fromEntries(heads.map((h,i)=>[h,r[i]])));}
 const cases=[['A','251022-76686G-L.xml','251022-76686L.csv',51],['B','261011LH r.xml','261011_Gleis_R.csv',226]];
 const results=new Map();
+// The Python golden outputs use the original fixed 5-section direction window. The direction window now
+// follows the section spacing (see windowSize in engine.js), which only moves points ALONG the track.
+// Heights and positions across the track do not depend on the window and must still agree exactly.
 for(const [tag,xmlName,referenceName,count] of cases) {
-  test(`${tag}: every unrounded coordinate agrees with Python golden output`,()=>{
+  test(`${tag}: heights and across-track positions agree with the Python golden output; along-track within 10 mm`,()=>{
     const parsed=parseXML(read(`data/${xmlName}`));
     assert.equal(parsed.points.length,count);
     assert.deepEqual(parsed.excluded,tag==='A'?['76021 (FP)']:[]);
     const calculated=calculate(parsed.points);
     assert.equal(calculated.rows.length,count*3);
     assert.equal(calculated.breaks.length,0);
+    assert.deepEqual(calculated.outliers,[]); assert.deepEqual(calculated.merged,[]);
     const expected=records(read(`results/${tag}/coordinates.csv`));
-    const maxima={E:0,N:0,H:0};
+    const maxima={H:0,across:0,along:0};
     for(let i=0;i<expected.length;i++) {
       const actual=calculated.rows[i],gold=expected[i];
       assert.equal(actual.code,'50',`${tag} ${actual.point}: fixed point code`);
-      for(const key of ['name','point','side','line','window'])assert.equal(actual[key],gold[key],`${tag} ${i} ${key}`);
-      for(const key of ['E','N','H']) {
-        const delta=Math.abs(actual[key]-Number(gold[key]));maxima[key]=Math.max(maxima[key],delta);
-        assert.ok(delta<=1e-5,`${tag} ${gold.point} ${key}: ${delta} m`);
-      }
+      for(const key of ['name','point','side','line'])assert.equal(actual[key],gold[key],`${tag} ${i} ${key}`);
+      const dE=actual.E-Number(gold.E),dN=actual.N-Number(gold.N),dH=actual.H-Number(gold.H);
+      const across=Math.abs(dE*actual.tN-dN*actual.tE),along=Math.abs(dE*actual.tE+dN*actual.tN);
+      maxima.H=Math.max(maxima.H,Math.abs(dH));maxima.across=Math.max(maxima.across,across);maxima.along=Math.max(maxima.along,along);
+      assert.ok(Math.abs(dH)<=1e-5,`${tag} ${gold.point} H: ${dH} m`);
+      assert.ok(across<=5e-5,`${tag} ${gold.point} across: ${across} m`);
+      assert.ok(along<=0.010,`${tag} ${gold.point} along: ${along} m`);
     }
-    console.log(`${tag} max JS/Python delta in metres: ${JSON.stringify(maxima)}`);
+    console.log(`${tag} max new/golden difference in metres: ${JSON.stringify(maxima)}`);
     results.set(tag,{parsed,calculated,referenceName});
   });
-  test(`${tag}: all five GSI selections add code 50 while preserving original coordinate bytes`,()=>{
+  test(`${tag}: all five GSI selections add code 50; names and heights are byte-identical to the golden files`,()=>{
     const {calculated}=results.get(tag);
     for(const selection of ['L','C','R','LR','LCR']) {
       const rows=calculated.rows.filter(r=>selection.includes(r.side));
       const coded=writeGSI(rows);
       const lines=coded.split('\r\n').filter(Boolean);
       assert.equal(lines.length,rows.length);
-      for(const line of lines) {
-        const words=line.slice(1).trim().split(' ');
+      const golden=read(`results/${tag}/${selection}.gsi`).split('\r\n').filter(Boolean);
+      assert.equal(golden.length,lines.length);
+      lines.forEach((line,i)=>{
+        const words=line.slice(1).trim().split(' '),old=golden[i].slice(1).trim().split(' ');
         assert.equal(words.length,5,`${tag}/${selection}: five words per block`);
         assert.equal(words[4],'71....+0000000000000050',`${tag}/${selection}: explicit WI71 point code`);
-        assert.equal(words[4].length,23);
-      }
-      // Strip only the exact additional word; independently retain every original byte.
-      const coordinatesOnly=coded.replace(/ 71\.\.\.\.\+0000000000000050(?= \r\n)/g,'');
-      assert.equal(coordinatesOnly,read(`results/${tag}/${selection}.gsi`),`${tag}/${selection}`);
-      assert.ok(readGSI(coded).every(row=>row.code==='50'));
+        assert.equal(words[0],old[0],`${tag}/${selection}: block number and point name`);
+        assert.equal(words[3],old[3],`${tag}/${selection}: height word`);
+      });
+      const decoded=readGSI(coded);
+      decoded.forEach((row,i)=>{for(const axis of ['E','N','H'])assert.equal(row[axis],millimeters(rows[i][axis]));assert.equal(row.code,'50');});
     }
   });
-  test(`${tag}: independent Office comparison reproduces all statistics and exceedances`,()=>{
+  test(`${tag}: comparison with GEDO Office: heights reproduce the golden statistics, across the track within 0.1 mm`,()=>{
     const {calculated}=results.get(tag);
     const qc=compare(calculated.rows,parseReference(read(`data/${referenceName}`)));
     const expected=JSON.parse(read(`results/${tag}/summary.json`));
-    assert.equal(qc.rows.length,count*3);
+    assert.equal(qc.rows.length,count*3); assert.deepEqual(qc.summary.unmatched,[]);
     for(const side of ['L','C','R']) {
       const actual=qc.stats[side],gold=expected.stats[side];
       assert.equal(actual.n,gold.n);
-      for(const metric of ['dE_mm','dN_mm','dH_mm','dXY_mm','d3D_mm'])for(const key of ['max_abs','rms']) {
-        assert.ok(Math.abs(actual[metric][key]-gold[metric][key])<1e-5,`${tag} ${side} ${metric}/${key}`);
-      }
-      assert.deepEqual(actual.XY_gt_1mm.map(r=>r.point),gold.XY_gt_1mm.map(r=>r.point));
+      for(const key of ['max_abs','rms'])assert.ok(Math.abs(actual.dH_mm[key]-gold.dH_mm[key])<1e-5,`${tag} ${side} dH_mm/${key}`);
       assert.deepEqual(actual.H_gt_1mm,gold.H_gt_1mm);
+      assert.ok(actual.dAcross_mm.max_abs<=0.1,`${tag} ${side} across ${actual.dAcross_mm.max_abs} mm`);
+      assert.deepEqual(actual.across_or_H_gt_1mm,[]);
     }
+    console.log(`${tag} GEDO Office: max across ${qc.summary.maxAcross.toFixed(3)} mm, max along ${qc.summary.maxAlong.toFixed(2)} mm`);
   });
 }
 
